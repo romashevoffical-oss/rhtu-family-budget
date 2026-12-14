@@ -1,0 +1,38 @@
+{
+  "name": "rhtu-family-budget",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev:web": "vite --mode seminar",
+    "dev:local": "vite --mode personal",
+    "build:web": "tsc -b && vite build --mode seminar",
+    "build:local": "tsc -b && vite build --mode personal",
+    "build:all": "npm run build:web && npm run build:local",
+    "typecheck": "tsc --noEmit",
+    "preview:web": "vite preview --outDir dist/web",
+    "pack": "node scripts/pack.mjs full",
+    "pack:core": "node scripts/pack.mjs core",
+    "pack:seminar": "node scripts/pack.mjs seminar",
+    "pack:personal": "node scripts/pack.mjs personal"
+  },
+  "dependencies": {
+    "lucide-react": "^1.91.0",
+    "lz-string": "^1.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "repomix": "^1.19.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

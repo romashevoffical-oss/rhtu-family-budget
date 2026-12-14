@@ -1,0 +1,33 @@
+{
+  "input": {
+    "maxFileSize": 102400
+  },
+  "output": {
+    "filePath": "task_context.md",
+    "style": "markdown",
+    "showLineNumbers": false,
+    "removeComments": false,
+    "removeEmptyLines": false
+  },
+  "include": [
+    "docs/**/*",
+    "src/**/*",
+    "index.html",
+    "package.json",
+    "vite.config.ts"
+  ],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": [
+      "dist/**",
+      "node_modules/**",
+      "package-lock.json",
+      "src/assets/**",
+      "**/*.svg",
+      "**/*.png",
+      "task_context*.md",
+      "*.budget.json"
+    ]
+  }
+}

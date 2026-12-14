@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+/* Включаем переключение тем через класс .dark на <html> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply min-h-screen text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-950 transition-colors duration-200;
+  }
+}
+
+/* Выравнивание финансовых разрядов друг под другом */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Фоновое бело-синее свечение РХТУ для глубины стеклянных панелей */
+.rhtu-ambient-bg {
+  background-image:
+    radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.14) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(59, 130, 246, 0.12) 0px, transparent 45%),
+    radial-gradient(at 50% 100%, rgba(29, 78, 216, 0.08) 0px, transparent 55%);
+}
+
+.dark .rhtu-ambient-bg {
+  background-image:
+    radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.24) 0px, transparent 50%),
+    radial-gradient(at 100% 10%, rgba(14, 165, 233, 0.16) 0px, transparent 45%),
+    radial-gradient(at 50% 100%, rgba(30, 64, 175, 0.20) 0px, transparent 55%);
+}
+
+/* Эффект матового стекла для карточек и шапки */
+.glass-panel {
+  @apply bg-white/75 dark:bg-slate-900/70 backdrop-blur-xl border border-blue-100/80 dark:border-slate-700/60 shadow-lg shadow-blue-950/5 dark:shadow-black/30;
+}
+
+.glass-header {
+  @apply bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-blue-100/80 dark:border-slate-800/80;
+}
+
+/* Печатный макет скрыт на обычном экране */
+.print-only {
+  display: none;
+}
+
+/* Чистый академический режим печати PDF-отчета */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .glass-panel {
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    break-inside: avoid;
+  }
+}
