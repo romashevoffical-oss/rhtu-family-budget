@@ -23,27 +23,13 @@ export function kopecksToRub(kopecks: Kopecks): number {
   return Math.round(kopecks) / 100;
 }
 
-/**
- * Безопасный строковый парсер суммы из поля ввода в копейки без float-ошибок.
- * Возвращает null, если строка не является корректным числом (например, пользователь ещё печатает).
- */
-export function tryParseMoneyInput(raw: string, allowNegative = false): Kopecks | null {
-  const cleaned = raw
-    .replace(/[\s\u00A0₽]/g, '')
-    .replace(',', '.')
-    .trim();
-
-  if (cleaned === '') return 0;
-
-  const match = allowNegative
-    ? /^(-)?(\d*)(?:\.(\d*))?$/.exec(cleaned)
-    : /^()(\d*)(?:\.(\d*))?$/.exec(cleaned);
-
+/** Разбор одного положительного числового слагаемого в копейки без float-ошибок */
+function parseUnsignedTermToKopecks(term: string): Kopecks | null {
+  const match = /^(\d*)(?:\.(\d*))?$/.exec(term);
   if (!match) return null;
 
-  const sign = match[1] === '-' ? -1 : 1;
-  const intPartStr = match[2] ?? '';
-  const fracPartRaw = match[3];
+  const intPartStr = match[1] ?? '';
+  const fracPartRaw = match[2];
 
   if (intPartStr === '' && (fracPartRaw === undefined || fracPartRaw === '')) {
     return null;
@@ -64,7 +50,64 @@ export function tryParseMoneyInput(raw: string, allowNegative = false): Kopecks 
     }
   }
 
-  return sign * (intRub * 100 + kopPart);
+  return intRub * 100 + kopPart;
+}
+
+/** Проверяет, содержит ли введённая строка арифметическое выражение из нескольких чеков */
+export function isMoneyExpression(raw: string): boolean {
+  const cleaned = raw.replace(/^=/, '').replace(/[\s\u00A0₽]/g, '').trim();
+  if (!cleaned) return false;
+  const withoutLeadingSign = cleaned.replace(/^[+-]/, '');
+  return /[+-]/.test(withoutLeadingSign);
+}
+
+/**
+ * Безопасный строковый парсер суммы или выражения чеков ("1551+3632+405-123") в копейки.
+ * Возвращает null, если выражение ещё не дописано (например, заканчивается на "+").
+ */
+export function tryParseMoneyInput(raw: string, allowNegative = false): Kopecks | null {
+  const cleaned = raw
+    .replace(/^=/, '')
+    .replace(/[\s\u00A0₽]/g, '')
+    .replace(/,/g, '.')
+    .trim();
+
+  if (cleaned === '') return 0;
+
+  // Незавершённый ввод оператора в конце ("1500+") ждёт следующего числа
+  if (/[+-]$/.test(cleaned)) return null;
+
+  const tokens = cleaned.match(/[+-]?[^+-]+/g);
+  if (!tokens || tokens.length === 0) return null;
+
+  let totalKopecks = 0;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i] ?? '';
+    let sign = 1;
+    let body = token;
+
+    if (body.startsWith('+')) {
+      body = body.slice(1);
+    } else if (body.startsWith('-')) {
+      sign = -1;
+      body = body.slice(1);
+    }
+
+    const parsedTerm = parseUnsignedTermToKopecks(body);
+    if (parsedTerm === null) return null;
+
+    totalKopecks += sign * parsedTerm;
+  }
+
+  if (!allowNegative && totalKopecks < 0) {
+    return null;
+  }
+
+  if (Math.abs(totalKopecks) > MAX_SAFE_RUBLES * 100) {
+    return null;
+  }
+
+  return totalKopecks;
 }
 
 /** Парсит пользовательский ввод в копейки (при ошибке возвращает 0) */

@@ -9,24 +9,23 @@ import {
 } from 'react';
 import {
   CalendarRange,
+  FlaskConical,
   HardDrive,
+  LayoutDashboard,
   Moon,
-  PieChart,
+  PiggyBank,
   Printer,
+  ShieldAlert,
   Sun,
   Table2,
   UploadCloud,
   X,
 } from 'lucide-react';
 import { BudgetTreeEditor } from '../../components/shared/BudgetTreeEditor';
-import {
-  categoriesToDonutSlices,
-  ExpenseDonutChart,
-  PlanFactBarChart,
-  Rule503020Chart,
-} from '../../components/shared/Charts';
-import { EconomicInsightsList, KpiCards } from '../../components/shared/KpiCards';
+import { EconomicInsightsList } from '../../components/shared/KpiCards';
+import { OverviewTab } from '../../components/shared/OverviewTab';
 import { PrintReport } from '../../components/shared/PrintReport';
+import { StressTestSandbox } from '../../components/shared/StressTestSandbox';
 import {
   calculateCumulativeReserves,
   calculatePeriodAnalytics,
@@ -41,13 +40,16 @@ import {
 } from '../../core/analytics';
 import {
   calculateMonthMetrics,
+  calculateStressTest,
   generateEconomicInsights,
 } from '../../core/calculator';
 import {
   createSandboxProfile,
   getCurrentMonthKey,
   instantiateMonthFromTemplate,
+  rub,
 } from '../../core/defaults';
+import { formatMoney, formatSignedMoney } from '../../core/money';
 import {
   getBackupStatus,
   importPersonalBackupFromFile,
@@ -66,6 +68,7 @@ import type {
   MonthKey,
   PersonalDatabase,
   PersonalProfile,
+  StressTestConfig,
   ThemeMode,
 } from '../../core/types';
 import { PeriodAnalyticsView } from './PeriodAnalyticsView';
@@ -76,12 +79,21 @@ export interface PersonalAppProps {
   onToggleTheme: () => void;
 }
 
-type PersonalTab = 'month' | 'charts' | 'period';
+type PersonalTab = 'overview' | 'budget' | 'analytics';
+type AnalyticsSubMode = 'period' | 'stress';
+type MobilePersonalSection = 'expenses' | 'incomes';
 
 export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
   const [db, setDb] = useState<PersonalDatabase | null>(null);
   const [snapshots, setSnapshots] = useState<BackupSnapshot[]>([]);
-  const [activeTab, setActiveTab] = useState<PersonalTab>('month');
+  const [activeTab, setActiveTab] = useState<PersonalTab>('overview');
+  const [analyticsMode, setAnalyticsMode] = useState<AnalyticsSubMode>('period');
+  const [mobileSection, setMobileSection] = useState<MobilePersonalSection>('expenses');
+  const [stressConfig, setStressConfig] = useState<StressTestConfig>({
+    inflationPercent: 10,
+    loseAdditionalIncome: true,
+    unexpectedExpense: rub(30_000),
+  });
   const [periodRange, setPeriodRange] = useState<{ start: MonthKey; end: MonthKey } | null>(
     null
   );
@@ -95,7 +107,6 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
     dbRef.current = db;
   }, [db]);
 
-  // Загрузка базы профилей из IndexedDB при старте
   useEffect(() => {
     let mounted = true;
     void (async () => {
@@ -111,6 +122,9 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
       if (firstProf) {
         const defaultRange = resolveAnalyticsPresetRange(firstProf, 6);
         setPeriodRange({ start: defaultRange.startMonth, end: defaultRange.endMonth });
+        if (Object.keys(firstProf.months).length < 2) {
+          setAnalyticsMode('stress');
+        }
       }
     })();
     return () => {
@@ -154,7 +168,6 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
     }
   }, []);
 
-  // Глобальный хоткей Ctrl + S / Cmd + S (работает и на русской раскладке по KeyS)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') {
@@ -184,7 +197,7 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
         }
         setNotice({
           type: 'ok',
-          text: `База успешно загружена из файла «${file.name}» (профилей: ${imported.profiles.length}).`,
+          text: `База загружена из файла «${file.name}» (профилей: ${imported.profiles.length}).`,
         });
       } catch (err) {
         setNotice({
@@ -276,6 +289,14 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
     [metrics, openingReserve]
   );
 
+  const stressResult = useMemo(
+    () =>
+      metrics
+        ? calculateStressTest(metrics, stressConfig, closingReserve)
+        : null,
+    [metrics, stressConfig, closingReserve]
+  );
+
   const effectiveRange = useMemo(() => {
     if (periodRange) return periodRange;
     if (!activeProfile) {
@@ -298,10 +319,10 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
     [activeProfile, effectiveRange]
   );
 
-  if (!db || !activeProfile || !activeMonth || !metrics) {
+  if (!db || !activeProfile || !activeMonth || !metrics || !stressResult) {
     return (
       <div className="min-h-screen rhtu-ambient-bg flex items-center justify-center p-4">
-        <div className="glass-panel rounded-2xl px-6 py-5 text-sm font-semibold text-blue-700 dark:text-blue-300">
+        <div className="glass-card rounded-2xl px-6 py-5 text-sm font-semibold text-blue-700 dark:text-blue-300">
           Загрузка локальной базы бюджетов...
         </div>
       </div>
@@ -310,6 +331,7 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
 
   const backupStatus = getBackupStatus(db);
   const monthLabel = formatMonthLabel(activeMonthKey, 'long');
+  const totalProfileMonthsCount = Object.keys(activeProfile.months).length;
 
   const updateActiveProfile = (
     updater: (prof: PersonalProfile) => PersonalProfile,
@@ -339,7 +361,7 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
     );
     setNotice({
       type: 'ok',
-      text: `Открыт месяц ${formatMonthLabel(createdKey, 'long')} по живому шаблону (План перенесён, Факт = 0 ₽).`,
+      text: `Открыт ${formatMonthLabel(createdKey, 'long')} по живому шаблону (План перенесён, Факт = 0 ₽).`,
     });
   };
 
@@ -380,125 +402,109 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
         className="hidden"
       />
 
-      {/* Оверлей Drag-and-Drop для быстрого импорта .budget.json */}
       {isDraggingFile && (
         <div className="fixed inset-0 z-50 bg-blue-950/60 backdrop-blur-sm flex items-center justify-center p-6 pointer-events-none no-print">
-          <div className="glass-panel rounded-3xl p-8 border-2 border-dashed border-blue-400 text-center space-y-2 max-w-md">
+          <div className="glass-card rounded-3xl p-8 border-2 border-dashed border-blue-400 text-center space-y-2 max-w-md">
             <UploadCloud size={42} className="mx-auto text-blue-500" />
             <div className="text-lg font-bold">Отпустите файл .budget.json</div>
             <p className="text-xs text-slate-500 dark:text-slate-300">
-              Перед импортом текущее состояние будет автоматически сохранено в точку восстановления
+              Текущие данные перед импортом сохранятся в точку восстановления браузера
             </p>
           </div>
         </div>
       )}
 
-      {/* Шапка Контура 2 */}
-      <header className="glass-header sticky top-0 z-30 no-print">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-600/25 shrink-0">
-              <HardDrive size={21} />
+      {/* Тонкая стеклянная шапка Контура 2 с 3 вкладками */}
+      <header className="glass-bar sticky top-0 z-30 no-print">
+        <div className="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/25 shrink-0">
+              <HardDrive size={19} />
             </div>
             <div>
-              <h1 className="font-bold text-base sm:text-lg tracking-tight leading-tight">
-                Семейный Бюджет • Локальная версия
+              <h1 className="font-bold text-sm sm:text-base tracking-tight leading-tight">
+                Семейный Бюджет
               </h1>
-              <p className="text-[11px] sm:text-xs text-blue-700 dark:text-blue-400 font-medium">
+              <p className="text-[11px] text-blue-700 dark:text-blue-400 font-medium">
                 {activeProfile.name} • {monthLabel}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl p-1 glass-panel">
-              <button
-                type="button"
-                onClick={() => setActiveTab('month')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  activeTab === 'month'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-blue-600'
-                }`}
-              >
-                <Table2 size={14} />
-                <span>Бюджет месяца</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('charts')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  activeTab === 'charts'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-blue-600'
-                }`}
-              >
-                <PieChart size={14} />
-                <span>Диаграммы</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('period')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  activeTab === 'period'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-blue-600'
-                }`}
-              >
-                <CalendarRange size={14} />
-                <span>Аналитика 2–24 мес.</span>
-              </button>
-            </div>
+          {/* Единый переключатель 3 вкладок */}
+          <nav
+            aria-label="Разделы приложения"
+            className="order-3 md:order-2 w-full md:w-auto grid grid-cols-3 md:inline-flex rounded-xl p-1 glass-inset"
+          >
+            <button
+              type="button"
+              onClick={() => setActiveTab('overview')}
+              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                activeTab === 'overview'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-blue-600'
+              }`}
+            >
+              <LayoutDashboard size={14} />
+              <span>Обзор</span>
+            </button>
 
             <button
               type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm shadow-blue-600/20 transition cursor-pointer"
-              title="Распечатать отчёт или сохранить в PDF"
+              onClick={() => setActiveTab('budget')}
+              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                activeTab === 'budget'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-blue-600'
+              }`}
             >
-              <Printer size={15} />
+              <Table2 size={14} />
+              <span>Бюджет</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('analytics')}
+              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                activeTab === 'analytics'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-blue-600'
+              }`}
+            >
+              <FlaskConical size={14} />
+              <span>Аналитика</span>
+            </button>
+          </nav>
+
+          <div className="order-2 md:order-3 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+              title="Печать или выгрузка PDF-отчёта"
+            >
+              <Printer size={14} />
               <span className="hidden sm:inline">PDF</span>
             </button>
 
             <button
               type="button"
               onClick={onToggleTheme}
-              className="p-2 rounded-xl glass-panel hover:border-blue-400 transition cursor-pointer"
-              title="Переключить светлую / тёмную тему"
+              className="p-1.5 rounded-xl glass-inset hover:border-blue-400 transition cursor-pointer"
+              title="Светлая / тёмная тема"
             >
               {theme === 'light' ? (
-                <Moon size={17} />
+                <Moon size={15} />
               ) : (
-                <Sun size={17} className="text-amber-400" />
+                <Sun size={15} className="text-amber-400" />
               )}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Основной контент Контура 2 */}
-      <main className="max-w-6xl mx-auto w-full px-4 py-5 space-y-5 flex-1 no-print">
-        {notice && (
-          <div
-            className={`rounded-xl px-4 py-2.5 text-xs font-medium flex items-center justify-between gap-3 border ${
-              notice.type === 'ok'
-                ? 'bg-emerald-50/90 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-                : 'bg-rose-50/90 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
-            }`}
-          >
-            <span>{notice.text}</span>
-            <button
-              type="button"
-              onClick={() => setNotice(null)}
-              className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-
+      {/* Рабочая область: лента Год/Месяц поверх всех трёх вкладок */}
+      <main className="max-w-7xl mx-auto w-full px-3 sm:px-5 py-3 space-y-3.5 flex-1 no-print">
         <PersonalToolbar
           profiles={db.profiles}
           activeProfile={activeProfile}
@@ -572,33 +578,143 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
                 setDb(restored);
                 setNotice({
                   type: 'ok',
-                  text: 'База успешно восстановлена из локального снимка.',
+                  text: 'База восстановлена из локального снимка.',
                 });
               }
             })();
           }}
         />
 
-        {activeTab === 'period' && periodAnalytics ? (
-          <PeriodAnalyticsView
-            startMonth={effectiveRange.start}
-            endMonth={effectiveRange.end}
-            analytics={periodAnalytics}
-            onChangeRange={(start, end) => setPeriodRange({ start, end })}
-            onApplyPreset={handleApplyPeriodPreset}
-            onCreateNextMonth={() => handleCreateNextMonth()}
-          />
-        ) : (
-          <>
-            <KpiCards
-              metrics={metrics}
-              contour="personal"
-              currentReserve={openingReserve}
-              closingReserve={closingReserve}
-            />
+        {notice && (
+          <div
+            className={`rounded-xl px-3.5 py-2 text-xs font-medium flex items-center justify-between gap-3 border ${
+              notice.type === 'ok'
+                ? 'bg-emerald-50/90 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                : 'bg-rose-50/90 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+            }`}
+          >
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="p-0.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
 
-            {activeTab === 'month' ? (
-              <div className="space-y-6">
+        {/* ВКЛАДКА 1: ОБЗОР ВЫБРАННОГО МЕСЯЦА */}
+        {activeTab === 'overview' && (
+          <OverviewTab
+            contour="personal"
+            budget={activeMonth}
+            metrics={metrics}
+            insights={insights}
+            currentReserve={openingReserve}
+            closingReserve={closingReserve}
+            onGoToBudget={() => setActiveTab('budget')}
+            onGoToAnalytics={() => setActiveTab('analytics')}
+          />
+        )}
+
+        {/* ВКЛАДКА 2: БЮДЖЕТ (РАСХОДЫ СЛЕВА — ДОХОДЫ, КОПИЛКА И ЗАМЕТКИ СПРАВА) */}
+        {activeTab === 'budget' && (
+          <div className="space-y-3">
+            {/* Сводная полоса месяца + мобильный переключатель */}
+            <div className="glass-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
+                <span className="font-semibold text-blue-700 dark:text-blue-300">
+                  {monthLabel}
+                </span>
+                <span className="text-slate-500">
+                  Доходы:{' '}
+                  <strong className="text-emerald-600 dark:text-emerald-400">
+                    {formatMoney(metrics.totalIncomeFact)}
+                  </strong>
+                </span>
+                <span className="text-slate-500">
+                  Расходы:{' '}
+                  <strong className="text-slate-900 dark:text-white">
+                    {formatMoney(metrics.totalExpenseFact)}
+                  </strong>
+                </span>
+                <span className="text-slate-500">
+                  Баланс:{' '}
+                  <strong
+                    className={
+                      metrics.netFact >= 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }
+                  >
+                    {formatSignedMoney(metrics.netFact)}
+                  </strong>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 lg:hidden w-full sm:w-auto rounded-xl p-0.5 glass-inset">
+                <button
+                  type="button"
+                  onClick={() => setMobileSection('expenses')}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                    mobileSection === 'expenses'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Расходы
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileSection('incomes')}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                    mobileSection === 'incomes'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Доходы и заметки
+                </button>
+              </div>
+
+              <span className="hidden lg:inline text-[11px] text-slate-400">
+                В ячейках можно складывать чеки через «+» и «−» (например: 1550+3400-120)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* Левая колонка (7/12): Расходы */}
+              <div
+                className={`lg:col-span-7 ${
+                  mobileSection === 'expenses' ? 'block' : 'hidden lg:block'
+                }`}
+              >
+                <BudgetTreeEditor
+                  flow="expense"
+                  categories={activeMonth.expenseCategories}
+                  summaries={metrics.expenseCategories}
+                  totalPlan={metrics.totalExpensePlan}
+                  totalFact={metrics.totalExpenseFact}
+                  showItemDescriptions={true}
+                  netBalanceFooter={{
+                    netPlan: metrics.netPlan,
+                    netFact: metrics.netFact,
+                  }}
+                  onChange={(expenseCategories) =>
+                    updateActiveProfile((prof) =>
+                      updateProfileMonth(prof, { ...activeMonth, expenseCategories })
+                    )
+                  }
+                />
+              </div>
+
+              {/* Правая колонка (5/12): Доходы + Копилка месяца + Заметки и чек-лист */}
+              <div
+                className={`lg:col-span-5 space-y-4 ${
+                  mobileSection === 'incomes' ? 'block' : 'hidden lg:block'
+                }`}
+              >
                 <BudgetTreeEditor
                   flow="income"
                   categories={activeMonth.incomeCategories}
@@ -613,27 +729,50 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
                   }
                 />
 
-                <BudgetTreeEditor
-                  flow="expense"
-                  categories={activeMonth.expenseCategories}
-                  summaries={metrics.expenseCategories}
-                  totalPlan={metrics.totalExpensePlan}
-                  totalFact={metrics.totalExpenseFact}
-                  showItemDescriptions={true}
-                  onChange={(expenseCategories) =>
-                    updateActiveProfile((prof) =>
-                      updateProfileMonth(prof, { ...activeMonth, expenseCategories })
-                    )
-                  }
-                />
+                {/* Движение сквозной копилки в этом месяце */}
+                <div className="glass-card rounded-2xl p-4 space-y-2.5 tabular-nums">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                      <PiggyBank size={15} className="text-blue-600 dark:text-blue-400" />
+                      <span>Накопления ({monthLabel})</span>
+                    </span>
+                    <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
+                      {formatMoney(closingReserve)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div className="p-2 rounded-xl glass-inset">
+                      <div className="text-[10px] text-slate-500">На начало</div>
+                      <div className="font-semibold mt-0.5">{formatMoney(openingReserve)}</div>
+                    </div>
+                    <div className="p-2 rounded-xl glass-inset">
+                      <div className="text-[10px] text-slate-500">План остатка</div>
+                      <div className="font-semibold mt-0.5">
+                        {formatSignedMoney(metrics.netPlan)}
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-xl glass-inset">
+                      <div className="text-[10px] text-slate-500">Факт в копилку</div>
+                      <div
+                        className={`font-bold mt-0.5 ${
+                          metrics.netFact >= 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {formatSignedMoney(metrics.netFact)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
 
-                {/* Заметка к месяцу */}
-                <div className="glass-panel rounded-2xl p-4 space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Итоговая заметка к месяцу ({monthLabel})
+                {/* Поле для чек-листа / подарков / крупных плановых трат месяца */}
+                <div className="glass-card rounded-2xl p-4 space-y-2">
+                  <label className="block text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
+                    Заметки и чек-лист месяца ({monthLabel})
                   </label>
                   <textarea
-                    rows={2}
+                    rows={4}
                     value={activeMonth.monthNote ?? ''}
                     onChange={(e) =>
                       updateActiveProfile((prof) =>
@@ -643,37 +782,81 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
                         })
                       )
                     }
-                    placeholder="Крупные покупки, финансовые выводы месяца, планы на следующий период..."
-                    className="w-full text-xs sm:text-sm rounded-xl p-3 bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500 resize-y"
+                    placeholder="Например: заполнено по картам до 25 числа, список подарков, разовые крупные покупки..."
+                    className="w-full text-xs rounded-xl p-2.5 bg-white/90 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500 resize-y leading-relaxed"
                   />
                 </div>
-
-                <EconomicInsightsList insights={insights} />
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ВКЛАДКА 3: АНАЛИТИКА (ПЕРЕКЛЮЧАТЕЛЬ ДИНАМИКА 2–24 МЕС. | ПЕСОЧНИЦА «А ЧТО ЕСЛИ?») */}
+        {activeTab === 'analytics' && (
+          <div className="space-y-3.5">
+            <div className="glass-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                {analyticsMode === 'period'
+                  ? 'Сквозное сравнение доходов, расходов и копилки между месяцами'
+                  : `Моделирование шоков на базе месяца «${monthLabel}» и копилки ${formatMoney(closingReserve)}`}
+              </div>
+
+              <div className="inline-flex rounded-xl p-0.5 glass-inset">
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsMode('period')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    analyticsMode === 'period'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-blue-600'
+                  }`}
+                >
+                  <CalendarRange size={13} />
+                  <span>Динамика 2–24 мес. ({totalProfileMonthsCount})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsMode('stress')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    analyticsMode === 'stress'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-blue-600'
+                  }`}
+                >
+                  <ShieldAlert size={13} />
+                  <span>Песочница «А что если?»</span>
+                </button>
+              </div>
+            </div>
+
+            {analyticsMode === 'period' && periodAnalytics ? (
+              <PeriodAnalyticsView
+                startMonth={effectiveRange.start}
+                endMonth={effectiveRange.end}
+                analytics={periodAnalytics}
+                onChangeRange={(start, end) => setPeriodRange({ start, end })}
+                onApplyPreset={handleApplyPeriodPreset}
+                onCreateNextMonth={() => handleCreateNextMonth()}
+              />
             ) : (
-              <div className="space-y-5">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                  <ExpenseDonutChart
-                    slices={categoriesToDonutSlices(metrics.expenseCategories)}
-                  />
-                  <PlanFactBarChart categories={metrics.expenseCategories} />
-                </div>
-
-                <Rule503020Chart
-                  breakdown={metrics.rule503020}
-                  totalIncomeFact={metrics.totalIncomeFact}
+              <div className="space-y-4">
+                <StressTestSandbox
+                  metrics={metrics}
+                  config={stressConfig}
+                  result={stressResult}
+                  currentReserve={closingReserve}
+                  onChange={setStressConfig}
                 />
-
                 <EconomicInsightsList insights={insights} />
               </div>
             )}
-          </>
+          </div>
         )}
       </main>
 
-      <footer className="max-w-6xl mx-auto w-full px-4 py-4 text-center text-xs text-slate-400 dark:text-slate-500 no-print">
-        Автономное приложение ведения семейного бюджета • Все данные хранятся только на вашем
-        устройстве • Перетащите файл <code>.budget.json</code> в окно для импорта
+      <footer className="max-w-7xl mx-auto w-full px-4 py-2.5 text-center text-[11px] text-slate-400 dark:text-slate-500 no-print">
+        Локальная версия • Данные хранятся только на вашем ПК • <code>Ctrl + S</code> — быстрый
+        бэкап, перетащите <code>.budget.json</code> в окно для импорта
       </footer>
 
       <PrintReport

@@ -51,7 +51,7 @@ export function categoriesToDonutSlices(
 }
 
 /* ============================================================================
- * 1. КОЛЬЦЕВАЯ ДИАГРАММА СТРУКТУРЫ ТРАТ
+ * 1. КОЛЬЦЕВАЯ ДИАГРАММА СТРУКТУРЫ
  * ========================================================================== */
 
 export interface ExpenseDonutChartProps {
@@ -59,23 +59,37 @@ export interface ExpenseDonutChartProps {
   title?: string;
   centerLabel?: string;
   compact?: boolean;
+  bare?: boolean;
 }
 
 export function ExpenseDonutChart({
   slices,
   title = 'Структура расходов по категориям',
-  centerLabel = 'Всего трат',
+  centerLabel = 'Всего',
   compact = false,
+  bare = false,
 }: ExpenseDonutChartProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const total = slices.reduce((sum, s) => sum + s.amount, 0);
 
+  const wrapperCls = bare
+    ? 'flex flex-col h-full justify-between space-y-3'
+    : 'glass-card rounded-2xl p-4 flex flex-col h-full justify-between space-y-3';
+
   if (slices.length === 0 || total <= 0) {
     return (
-      <div className="glass-panel rounded-2xl p-5 flex flex-col justify-center items-center text-center min-h-[220px]">
-        <div className="text-sm font-semibold text-slate-600 dark:text-slate-300">{title}</div>
+      <div
+        className={`${
+          bare ? '' : 'glass-card rounded-2xl p-5'
+        } flex flex-col justify-center items-center text-center h-full min-h-[200px]`}
+      >
+        {title && (
+          <div className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300">
+            {title}
+          </div>
+        )}
         <p className="text-xs text-slate-400 mt-1">
-          Заполните суммы расходов, чтобы построить диаграмму структуры трат.
+          Заполните суммы статей, чтобы увидеть структуру в процентах.
         </p>
       </div>
     );
@@ -87,11 +101,11 @@ export function ExpenseDonutChart({
   const activeSlice = slices.find((s) => s.id === hoveredId) ?? null;
 
   return (
-    <div className="glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
-      {title && <h3 className="text-sm sm:text-base font-bold tracking-tight">{title}</h3>}
+    <div className={wrapperCls}>
+      {title && <h3 className="text-xs sm:text-sm font-bold tracking-tight">{title}</h3>}
 
-      <div className="flex flex-col sm:flex-row items-center gap-5">
-        <div className={`relative shrink-0 ${compact ? 'w-40 h-40' : 'w-48 h-48'}`}>
+      <div className="flex flex-col sm:flex-row items-center gap-4 my-auto">
+        <div className={`relative shrink-0 ${compact ? 'w-36 h-36' : 'w-44 h-44'}`}>
           <svg viewBox="0 0 180 180" className="w-full h-full">
             <circle
               cx="90"
@@ -105,8 +119,7 @@ export function ExpenseDonutChart({
             <g transform="rotate(-90 90 90)">
               {slices.map((slice, idx) => {
                 const rawLen = (slice.amount / total) * circumference;
-                const dashLen =
-                  slices.length > 1 ? Math.max(1, rawLen - 1.5) : rawLen;
+                const dashLen = slices.length > 1 ? Math.max(1, rawLen - 1.5) : rawLen;
                 const dashOffset = -accumulatedLength;
                 accumulatedLength += rawLen;
                 const isActive = hoveredId === slice.id;
@@ -132,23 +145,22 @@ export function ExpenseDonutChart({
             </g>
           </svg>
 
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 max-w-[110px]">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-3">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1 max-w-[96px]">
               {activeSlice ? activeSlice.name : centerLabel}
             </span>
-            <span className="text-sm font-bold tabular-nums mt-0.5">
+            <span className="text-xs sm:text-sm font-bold tabular-nums mt-0.5">
               {formatCompactMoney(activeSlice ? activeSlice.amount : total)}
             </span>
             {activeSlice && (
-              <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+              <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
                 {formatPercent(activeSlice.sharePercent)}
               </span>
             )}
           </div>
         </div>
 
-        {/* Легенда */}
-        <div className="w-full flex-1 space-y-1.5 max-h-56 overflow-y-auto pr-1">
+        <div className="w-full flex-1 space-y-1 max-h-52 overflow-y-auto glass-scroll pr-1">
           {slices.map((slice, idx) => {
             const color = CHART_PALETTE[idx % CHART_PALETTE.length];
             const isActive = hoveredId === slice.id;
@@ -158,7 +170,7 @@ export function ExpenseDonutChart({
                 key={slice.id}
                 onMouseEnter={() => setHoveredId(slice.id)}
                 onMouseLeave={() => setHoveredId(null)}
-                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition cursor-pointer ${
+                className={`flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-xs transition cursor-pointer ${
                   isActive
                     ? 'bg-blue-50 dark:bg-slate-800'
                     : 'hover:bg-blue-50/50 dark:hover:bg-slate-800/50'
@@ -171,11 +183,11 @@ export function ExpenseDonutChart({
                   />
                   <span className="truncate font-medium">{slice.name}</span>
                 </div>
-                <div className="flex items-center gap-2.5 shrink-0 tabular-nums">
+                <div className="flex items-center gap-2 shrink-0 tabular-nums">
                   <span className="text-slate-600 dark:text-slate-300">
                     {formatMoney(slice.amount)}
                   </span>
-                  <span className="font-semibold text-blue-700 dark:text-blue-300 w-11 text-right">
+                  <span className="font-semibold text-blue-700 dark:text-blue-300 w-10 text-right">
                     {formatPercent(slice.sharePercent)}
                   </span>
                 </div>
@@ -205,21 +217,34 @@ export interface PlanFactBarChartProps {
   categories: ReadonlyArray<PlanFactBarItem>;
   title?: string;
   isIncome?: boolean;
+  bare?: boolean;
 }
 
 export function PlanFactBarChart({
   categories,
   title = 'Исполнение бюджета: План vs Факт',
   isIncome = false,
+  bare = false,
 }: PlanFactBarChartProps) {
   const active = categories.filter((c) => c.plan > 0 || c.fact > 0);
+  const wrapperCls = bare
+    ? 'flex flex-col h-full space-y-2.5'
+    : 'glass-card rounded-2xl p-4 flex flex-col h-full space-y-3';
 
   if (active.length === 0) {
     return (
-      <div className="glass-panel rounded-2xl p-5 flex flex-col justify-center items-center text-center min-h-[220px]">
-        <div className="text-sm font-semibold text-slate-600 dark:text-slate-300">{title}</div>
+      <div
+        className={`${
+          bare ? '' : 'glass-card rounded-2xl p-5'
+        } flex flex-col justify-center items-center text-center h-full min-h-[200px]`}
+      >
+        {title && (
+          <div className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300">
+            {title}
+          </div>
+        )}
         <p className="text-xs text-slate-400 mt-1">
-          Нет заполненных категорий для сравнения плановых и фактических показателей.
+          Нет заполненных категорий для сравнения плана и факта.
         </p>
       </div>
     );
@@ -228,23 +253,24 @@ export function PlanFactBarChart({
   const maxAmount = Math.max(100, ...active.flatMap((c) => [c.plan, c.fact]));
 
   return (
-    <div className="glass-panel rounded-2xl p-4 sm:p-5 space-y-3.5">
+    <div className={wrapperCls}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm sm:text-base font-bold tracking-tight">{title}</h3>
-        <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-slate-300 dark:bg-slate-600" /> План
+        {title && <h3 className="text-xs sm:text-sm font-bold tracking-tight">{title}</h3>}
+        <div className="flex items-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400 ml-auto">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-sm bg-slate-300 dark:bg-slate-600" /> План
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-blue-600" /> В плане
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-sm bg-blue-600" /> В норме
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-rose-500" /> Перерасход
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-sm bg-rose-500" />{' '}
+            {isIncome ? 'Ниже плана' : 'Перерасход'}
           </span>
         </div>
       </div>
 
-      <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+      <div className="space-y-2.5 max-h-56 overflow-y-auto glass-scroll pr-1 flex-1">
         {active.map((cat) => {
           const cleanName = cat.name.replace(/^\d+\.\s*/, '');
           const planWidth = Math.max(0, (cat.plan / maxAmount) * 100);
@@ -256,14 +282,14 @@ export function PlanFactBarChart({
             <div key={cat.categoryId} className="space-y-1">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-medium truncate">{cleanName}</span>
-                <span className="tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                <span className="tabular-nums text-slate-500 dark:text-slate-400 shrink-0 text-[11px]">
                   {formatMoney(cat.plan)} →{' '}
                   <strong className="text-slate-900 dark:text-white">
                     {formatMoney(cat.fact)}
                   </strong>
                   {cat.diffPercent !== null && cat.diff !== 0 && (
                     <span
-                      className={`ml-1.5 font-semibold ${
+                      className={`ml-1 font-semibold ${
                         isAlert
                           ? 'text-rose-600 dark:text-rose-400'
                           : 'text-emerald-600 dark:text-emerald-400'
@@ -275,21 +301,21 @@ export function PlanFactBarChart({
                 </span>
               </div>
 
-              <svg viewBox="0 0 400 18" className="w-full h-4 overflow-visible">
+              <svg viewBox="0 0 400 15" className="w-full h-3.5 overflow-visible">
                 <rect
                   x="0"
                   y="1"
                   width={(planWidth / 100) * 400}
-                  height="6.5"
-                  rx="3"
+                  height="5.5"
+                  rx="2.75"
                   className="fill-slate-300 dark:fill-slate-600"
                 />
                 <rect
                   x="0"
-                  y="9.5"
+                  y="8"
                   width={(factWidth / 100) * 400}
-                  height="7.5"
-                  rx="3.5"
+                  height="6.5"
+                  rx="3.25"
                   fill={factColor}
                 />
               </svg>
@@ -308,118 +334,133 @@ export function PlanFactBarChart({
 export interface Rule503020ChartProps {
   breakdown: Rule503020Breakdown;
   totalIncomeFact: Kopecks;
+  compact?: boolean;
 }
 
-export function Rule503020Chart({ breakdown, totalIncomeFact }: Rule503020ChartProps) {
+export function Rule503020Chart({
+  breakdown,
+  totalIncomeFact,
+  compact = false,
+}: Rule503020ChartProps) {
   return (
-    <div className="glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+    <div className="glass-card rounded-2xl p-4 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm sm:text-base font-bold tracking-tight">
-            Баланс бюджета по модели 50 / 30 / 20
+          <h3 className="text-xs sm:text-sm font-bold tracking-tight">
+            Пропорция бюджета 50 / 30 / 20
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Эталон: ≤50% базовые нужды и кредиты • ≤30% желания • ≥20% сбережения
-          </p>
+          {!compact && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Эталон: ≤50% нужды и долги • ≤30% желания • ≥20% сбережения
+            </p>
+          )}
         </div>
         {totalIncomeFact <= 0 && (
-          <span className="text-xs text-amber-600 dark:text-amber-400 font-medium">
-            Укажите фактический доход
+          <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+            Укажите факт дохода
           </span>
         )}
       </div>
 
-      {/* SVG-шкала с отсечками эталона 50% и 80% */}
       <div className="space-y-1">
-        <svg viewBox="0 0 500 32" className="w-full h-8">
+        <svg viewBox="0 0 500 24" className="w-full h-6">
           <rect
             x="0"
-            y="6"
+            y="4"
             width="500"
-            height="18"
-            rx="9"
-            className="fill-slate-100 dark:fill-slate-800"
+            height="14"
+            rx="7"
+            className="fill-slate-200/75 dark:fill-slate-800"
           />
           {breakdown.needsBarWidth > 0 && (
             <rect
               x="0"
-              y="6"
+              y="4"
               width={(breakdown.needsBarWidth / 100) * 500}
-              height="18"
+              height="14"
               fill="#2563eb"
             />
           )}
           {breakdown.wantsBarWidth > 0 && (
             <rect
               x={(breakdown.needsBarWidth / 100) * 500}
-              y="6"
+              y="4"
               width={(breakdown.wantsBarWidth / 100) * 500}
-              height="18"
+              height="14"
               fill="#f59e0b"
             />
           )}
           {breakdown.savingsBarWidth > 0 && (
             <rect
               x={((breakdown.needsBarWidth + breakdown.wantsBarWidth) / 100) * 500}
-              y="6"
+              y="4"
               width={(breakdown.savingsBarWidth / 100) * 500}
-              height="18"
+              height="14"
               fill="#10b981"
             />
           )}
-          {/* Маркеры эталона 50% и 80% */}
-          <line x1="250" y1="2" x2="250" y2="28" stroke="#94a3b8" strokeWidth="1.5" strokeDasharray="3 2" />
-          <line x1="400" y1="2" x2="400" y2="28" stroke="#94a3b8" strokeWidth="1.5" strokeDasharray="3 2" />
+          <line
+            x1="250"
+            y1="1"
+            x2="250"
+            y2="22"
+            stroke="#94a3b8"
+            strokeWidth="1.5"
+            strokeDasharray="3 2"
+          />
+          <line
+            x1="400"
+            y1="1"
+            x2="400"
+            y2="22"
+            stroke="#94a3b8"
+            strokeWidth="1.5"
+            strokeDasharray="3 2"
+          />
         </svg>
-        <div className="flex justify-between text-[10px] text-slate-400 tabular-nums px-0.5">
-          <span>0%</span>
-          <span>Эталон 50%</span>
-          <span>Эталон 80%</span>
-          <span>100%</span>
-        </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
-        <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-slate-800/70 border border-blue-100 dark:border-slate-700">
+      <div className="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
+        <div className="p-2 rounded-xl glass-inset">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span>Базовые нужды (≤50%)</span>
-            <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+            <span className="truncate">Нужды ≤50%</span>
+            <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
           </div>
-          <div className="text-base font-bold mt-1">
-            {formatPercent(breakdown.needsPercent)}{' '}
-            <span className="text-xs font-normal text-slate-500">
-              ({formatMoney(breakdown.needsAmount)})
-            </span>
+          <div className="text-xs sm:text-sm font-bold mt-0.5">
+            {formatPercent(breakdown.needsPercent)}
+          </div>
+          <div className="text-[10px] text-slate-500 truncate">
+            {formatCompactMoney(breakdown.needsAmount)}
           </div>
         </div>
 
-        <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-slate-800/70 border border-amber-100 dark:border-slate-700">
+        <div className="p-2 rounded-xl glass-inset">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span>Желания и досуг (≤30%)</span>
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+            <span className="truncate">Желания ≤30%</span>
+            <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
           </div>
-          <div className="text-base font-bold mt-1">
-            {formatPercent(breakdown.wantsPercent)}{' '}
-            <span className="text-xs font-normal text-slate-500">
-              ({formatMoney(breakdown.wantsAmount)})
-            </span>
+          <div className="text-xs sm:text-sm font-bold mt-0.5">
+            {formatPercent(breakdown.wantsPercent)}
+          </div>
+          <div className="text-[10px] text-slate-500 truncate">
+            {formatCompactMoney(breakdown.wantsAmount)}
           </div>
         </div>
 
-        <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-slate-800/70 border border-emerald-100 dark:border-slate-700">
+        <div className="p-2 rounded-xl glass-inset">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span>Сбережения (≥20%)</span>
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+            <span className="truncate">Копилка ≥20%</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
           </div>
           <div
-            className={`text-base font-bold mt-1 ${
+            className={`text-xs sm:text-sm font-bold mt-0.5 ${
               breakdown.savingsAmount < 0 ? 'text-rose-600 dark:text-rose-400' : ''
             }`}
           >
-            {formatPercent(breakdown.savingsPercent)}{' '}
-            <span className="text-xs font-normal text-slate-500">
-              ({formatSignedMoney(breakdown.savingsAmount)})
-            </span>
+            {formatPercent(breakdown.savingsPercent)}
+          </div>
+          <div className="text-[10px] text-slate-500 truncate">
+            {formatSignedMoney(breakdown.savingsAmount)}
           </div>
         </div>
       </div>
@@ -445,11 +486,11 @@ export function TimelineCashflowChart({
   if (timeline.length === 0) return null;
 
   const width = 720;
-  const height = 250;
+  const height = 235;
   const padLeft = 72;
   const padRight = 16;
-  const padTop = 18;
-  const padBottom = 36;
+  const padTop = 16;
+  const padBottom = 34;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
@@ -465,40 +506,35 @@ export function TimelineCashflowChart({
     activeIndex !== null ? timeline[activeIndex] ?? null : timeline[timeline.length - 1] ?? null;
 
   return (
-    <div className="glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+    <div className="glass-card rounded-2xl p-4 flex flex-col justify-between h-full space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm sm:text-base font-bold tracking-tight">{title}</h3>
+          <h3 className="text-xs sm:text-sm font-bold tracking-tight">{title}</h3>
           {activePoint && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
               <strong>{activePoint.labelLong}</strong>
-              {!activePoint.hasFactData && ' (по плану)'}: доход{' '}
+              {!activePoint.hasFactData && ' (план)'}:{' '}
               <span className="text-blue-600 dark:text-blue-400 font-semibold">
-                {formatMoney(
-                  activePoint.hasFactData ? activePoint.incomeFact : activePoint.incomePlan
-                )}
+                +{formatMoney(activePoint.hasFactData ? activePoint.incomeFact : activePoint.incomePlan)}
               </span>{' '}
-              • расход{' '}
+              /{' '}
               <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                {formatMoney(
-                  activePoint.hasFactData ? activePoint.expenseFact : activePoint.expensePlan
-                )}
+                −{formatMoney(activePoint.hasFactData ? activePoint.expenseFact : activePoint.expensePlan)}
               </span>{' '}
-              • остаток{' '}
+              ({' '}
               <strong>
-                {formatSignedMoney(
-                  activePoint.hasFactData ? activePoint.netFact : activePoint.netPlan
-                )}
+                {formatSignedMoney(activePoint.hasFactData ? activePoint.netFact : activePoint.netPlan)}
               </strong>
+              )
             </p>
           )}
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
+        <div className="flex items-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-sm bg-blue-600" /> Доходы
           </span>
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-sm bg-rose-500" /> Расходы
           </span>
         </div>
@@ -625,11 +661,11 @@ export function ReserveGrowthChart({
   ];
 
   const width = 720;
-  const height = 230;
+  const height = 235;
   const padLeft = 74;
   const padRight = 20;
-  const padTop = 20;
-  const padBottom = 36;
+  const padTop = 18;
+  const padBottom = 34;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
@@ -638,8 +674,7 @@ export function ReserveGrowthChart({
   const maxVal = Math.max(10_000, ...rawValues);
   const span = Math.max(10_000, maxVal - minVal);
 
-  const xFor = (idx: number) =>
-    padLeft + (idx / Math.max(1, points.length - 1)) * plotW;
+  const xFor = (idx: number) => padLeft + (idx / Math.max(1, points.length - 1)) * plotW;
   const yFor = (val: Kopecks) => padTop + plotH - ((val - minVal) / span) * plotH;
   const zeroY = yFor(0);
 
@@ -655,12 +690,12 @@ export function ReserveGrowthChart({
   const labelStep = points.length > 17 ? 3 : points.length > 11 ? 2 : 1;
 
   return (
-    <div className="glass-panel rounded-2xl p-4 sm:p-5 space-y-3">
+    <div className="glass-card rounded-2xl p-4 flex flex-col justify-between h-full space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm sm:text-base font-bold tracking-tight">{title}</h3>
+          <h3 className="text-xs sm:text-sm font-bold tracking-tight">{title}</h3>
           {selected && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
               {selected.labelLong}:{' '}
               <strong className="text-slate-900 dark:text-white">
                 {formatMoney(selected.value)}
@@ -670,13 +705,13 @@ export function ReserveGrowthChart({
         </div>
 
         <span
-          className={`text-xs font-semibold px-2.5 py-1 rounded-full tabular-nums ${
+          className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full tabular-nums ${
             delta >= 0
               ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
               : 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300'
           }`}
         >
-          За период: {formatSignedMoney(delta)}
+          {formatSignedMoney(delta)}
         </span>
       </div>
 

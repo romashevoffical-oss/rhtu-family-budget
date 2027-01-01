@@ -11,14 +11,13 @@ import {
   Save,
   Settings2,
   Trash2,
-  UserCheck,
+  X,
 } from 'lucide-react';
 import { MoneyInput } from '../../components/shared/MoneyInput';
 import {
   formatMonthLabel,
   getNextMonthKey,
   getSortedProfileMonthKeys,
-  isValidMonthKey,
 } from '../../core/analytics';
 import { formatMoney } from '../../core/money';
 import type { BackupSnapshot, BackupStatusInfo } from '../../core/storage';
@@ -44,6 +43,23 @@ export interface PersonalToolbarProps {
   onRestoreSnapshot: (snapshotId: string) => void;
 }
 
+const MONTH_PILLS = [
+  'Янв',
+  'Фев',
+  'Мар',
+  'Апр',
+  'Май',
+  'Июн',
+  'Июл',
+  'Авг',
+  'Сен',
+  'Окт',
+  'Ноя',
+  'Дек',
+] as const;
+
+type OpenDrawer = 'none' | 'profile' | 'newProfile' | 'template' | 'snapshots';
+
 export function PersonalToolbar({
   profiles,
   activeProfile,
@@ -63,55 +79,45 @@ export function PersonalToolbar({
   onOpenBackupFile,
   onRestoreSnapshot,
 }: PersonalToolbarProps) {
-  const [showProfileSettings, setShowProfileSettings] = useState(false);
-  const [showNewProfileForm, setShowNewProfileForm] = useState(false);
+  const activeYear = Number.parseInt(activeMonthKey.slice(0, 4), 10) || 2027;
+  const [browsedYear, setBrowsedYear] = useState<number | null>(null);
+  const [pendingCreateKey, setPendingCreateKey] = useState<MonthKey | null>(null);
+  const [drawer, setDrawer] = useState<OpenDrawer>('none');
   const [newProfileName, setNewProfileName] = useState('');
   const [confirmDeleteProfile, setConfirmDeleteProfile] = useState(false);
   const [confirmDeleteMonth, setConfirmDeleteMonth] = useState(false);
-  const [showCustomMonthPicker, setShowCustomMonthPicker] = useState(false);
-  const [customMonthInput, setCustomMonthInput] = useState('');
-  const [showSnapshots, setShowSnapshots] = useState(false);
   const [templateSyncedFlash, setTemplateSyncedFlash] = useState(false);
 
+  const displayYear = browsedYear ?? activeYear;
   const monthKeys = getSortedProfileMonthKeys(activeProfile);
-  const currentIdx = monthKeys.indexOf(activeMonthKey);
-  const prevKey = currentIdx > 0 ? monthKeys[currentIdx - 1] : undefined;
-  const nextExistingKey =
-    currentIdx >= 0 && currentIdx < monthKeys.length - 1
-      ? monthKeys[currentIdx + 1]
-      : undefined;
   const nextTemplateMonthKey = getNextMonthKey(activeProfile);
 
-  const lightStyles =
-    backupStatus.light === 'dirty'
-      ? {
-          dot: 'bg-amber-500 animate-pulse',
-          badge:
-            'bg-amber-50/90 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200',
-          text: `Не сохранено в файл (${backupStatus.unsavedChangesCount})`,
-        }
-      : backupStatus.light === 'saved'
-        ? {
-            dot: 'bg-emerald-500',
-            badge:
-              'bg-emerald-50/90 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200',
-            text: backupStatus.linkedFileName
-              ? `Сохранено: ${backupStatus.linkedFileName}`
-              : 'Все изменения сохранены в бэкап',
-          }
-        : {
-            dot: 'bg-blue-500',
-            badge:
-              'bg-blue-50/90 dark:bg-slate-800/80 border-blue-200/80 dark:border-slate-700 text-blue-800 dark:text-blue-200',
-            text: 'База в браузере (рекомендуем сохранить .budget.json)',
-          };
+  const toggleDrawer = (target: OpenDrawer) => {
+    setDrawer((prev) => (prev === target ? 'none' : target));
+  };
+
+  const handleMonthPillClick = (monthIndex: number) => {
+    const key = `${String(displayYear).padStart(4, '0')}-${String(monthIndex + 1).padStart(
+      2,
+      '0'
+    )}`;
+    if (activeProfile.months[key]) {
+      setPendingCreateKey(null);
+      setBrowsedYear(null);
+      setConfirmDeleteMonth(false);
+      onSelectMonth(key);
+    } else {
+      setPendingCreateKey(key);
+    }
+  };
 
   const handleCreateProfileSubmit = () => {
     const trimmed = newProfileName.trim();
     if (!trimmed) return;
     onCreateProfile(trimmed);
     setNewProfileName('');
-    setShowNewProfileForm(false);
+    setBrowsedYear(null);
+    setDrawer('none');
   };
 
   const handleForceSyncClick = () => {
@@ -121,119 +127,329 @@ export function PersonalToolbar({
   };
 
   return (
-    <div className="space-y-3.5">
-      {/* Верхняя полоса: Профили + Светофор локального бэкапа */}
-      <div className="glass-panel rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        {/* Выбор и настройка профиля */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">
-            <UserCheck size={15} className="text-blue-600 dark:text-blue-400" />
-            <span>Профиль:</span>
+    <div className="space-y-2">
+      {/* Главная компактная лента Год / 12 Месяцев + Профиль и Бэкап */}
+      <div className="glass-card rounded-2xl px-3 py-2 flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
+        {/* Левая часть: Переключатель года ‹ YYYY › + сетка 12 месяцев */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex items-center rounded-xl glass-inset p-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setBrowsedYear(displayYear - 1)}
+              className="p-1 rounded-lg hover:bg-white/80 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+              title="Предыдущий год"
+            >
+              <ChevronLeft size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setBrowsedYear(null)}
+              className="px-2 py-0.5 text-xs font-bold tabular-nums cursor-pointer"
+              title="Вернуться к году активного месяца"
+            >
+              {displayYear}
+            </button>
+            <button
+              type="button"
+              onClick={() => setBrowsedYear(displayYear + 1)}
+              className="p-1 rounded-lg hover:bg-white/80 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+              title="Следующий год"
+            >
+              <ChevronRight size={14} />
+            </button>
           </div>
 
+          {/* 12 месяцев выбранного года */}
+          <div className="flex items-center gap-1 overflow-x-auto max-w-full py-0.5 glass-scroll">
+            {MONTH_PILLS.map((label, idx) => {
+              const cellKey = `${String(displayYear).padStart(4, '0')}-${String(idx + 1).padStart(
+                2,
+                '0'
+              )}`;
+              const exists = Boolean(activeProfile.months[cellKey]);
+              const isSelected = cellKey === activeMonthKey;
+              const isPending = cellKey === pendingCreateKey;
+
+              return (
+                <button
+                  key={cellKey}
+                  type="button"
+                  onClick={() => handleMonthPillClick(idx)}
+                  title={
+                    exists
+                      ? `Открыть ${formatMonthLabel(cellKey, 'long')}`
+                      : `Создать ${formatMonthLabel(cellKey, 'long')} по живому шаблону`
+                  }
+                  className={`relative px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
+                    isSelected
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : isPending
+                        ? 'bg-blue-100 dark:bg-blue-900/70 text-blue-800 dark:text-blue-200 ring-1 ring-blue-500'
+                        : exists
+                          ? 'bg-blue-500/12 dark:bg-blue-500/20 text-blue-800 dark:text-blue-200 hover:bg-blue-500/22'
+                          : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800/60'
+                  }`}
+                >
+                  {label}
+                  {exists && !isSelected && (
+                    <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-blue-600 dark:bg-blue-400" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPendingCreateKey(null);
+              setBrowsedYear(null);
+              onCreateNextMonth();
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition cursor-pointer shrink-0"
+            title={`Создать ${formatMonthLabel(nextTemplateMonthKey, 'long')} из живого шаблона (План переносится, Факт = 0)`}
+          >
+            <CalendarPlus size={13} />
+            <span>+ {formatMonthLabel(nextTemplateMonthKey, 'short')}</span>
+          </button>
+        </div>
+
+        {/* Правая часть: Профиль, Живой шаблон, Бэкап */}
+        <div className="flex flex-wrap items-center gap-1.5">
           <select
             value={activeProfile.id}
             onChange={(e) => {
               setConfirmDeleteProfile(false);
+              setBrowsedYear(null);
               onSelectProfile(e.target.value);
             }}
-            aria-label="Активный профиль бюджета"
-            className="text-xs sm:text-sm font-semibold py-1.5 px-3 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-blue-200 dark:border-slate-700 focus:outline-none focus:border-blue-500 cursor-pointer"
+            aria-label="Активный профиль"
+            className="text-xs font-semibold py-1 px-2.5 rounded-lg glass-inset focus:outline-none focus:border-blue-500 cursor-pointer max-w-[160px]"
           >
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} ({Object.keys(p.months).length} мес.)
+                {p.name}
               </option>
             ))}
           </select>
 
           <button
             type="button"
-            onClick={() => {
-              setShowProfileSettings((v) => !v);
-              setShowNewProfileForm(false);
-            }}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
-              showProfileSettings
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'bg-white/75 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 hover:border-blue-400'
+            onClick={() => toggleDrawer('profile')}
+            className={`p-1.5 rounded-lg text-xs transition cursor-pointer ${
+              drawer === 'profile'
+                ? 'bg-blue-600 text-white'
+                : 'glass-inset hover:border-blue-400 text-slate-600 dark:text-slate-300'
             }`}
-            title="Настройки профиля и стартового резерва"
+            title="Настройки профиля, стартового резерва и удаление месяца"
           >
             <Settings2 size={14} />
-            <span className="hidden sm:inline">Резерв: {formatMoney(activeProfile.initialReserve)}</span>
           </button>
 
           <button
             type="button"
-            onClick={() => {
-              setShowNewProfileForm((v) => !v);
-              setShowProfileSettings(false);
-            }}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/70 hover:bg-blue-100 transition cursor-pointer"
+            onClick={() => toggleDrawer('newProfile')}
+            className={`p-1.5 rounded-lg text-xs transition cursor-pointer ${
+              drawer === 'newProfile'
+                ? 'bg-blue-600 text-white'
+                : 'glass-inset hover:border-blue-400 text-blue-700 dark:text-blue-300'
+            }`}
+            title="Создать новый профиль"
           >
             <Plus size={14} />
-            <span>Профиль</span>
           </button>
-        </div>
 
-        {/* Светофор статуса бэкапа + кнопки работы с файлом .budget.json */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium ${lightStyles.badge}`}
+          <button
+            type="button"
+            onClick={() => toggleDrawer('template')}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+              drawer === 'template'
+                ? 'bg-blue-600 text-white'
+                : 'glass-inset hover:border-blue-400 text-slate-700 dark:text-slate-200'
+            }`}
+            title="Настройки живого шаблона перехода в следующий месяц"
           >
-            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${lightStyles.dot}`} />
-            <span className="truncate max-w-[230px]">{lightStyles.text}</span>
-          </div>
+            <RefreshCw size={12} className={activeProfile.autoSyncTemplate ? 'text-blue-600 dark:text-blue-400' : ''} />
+            <span>Шаблон</span>
+          </button>
 
           <button
             type="button"
             onClick={() => onSaveBackup(false)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm shadow-blue-600/20 transition cursor-pointer"
-            title="Сохранить резервную копию базы на диск (Ctrl + S)"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              backupStatus.light === 'dirty'
+                ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'
+                : 'glass-inset hover:border-blue-400 text-slate-700 dark:text-slate-200'
+            }`}
+            title={
+              backupStatus.light === 'dirty'
+                ? `Несохранённых изменений: ${backupStatus.unsavedChangesCount}. Нажмите или используйте Ctrl+S`
+                : 'Сохранить резервную копию .budget.json (Ctrl+S)'
+            }
           >
-            <Save size={14} />
-            <span>Бэкап (Ctrl+S)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSaveBackup(true)}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-white/75 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-blue-400 transition cursor-pointer"
-            title="Выбрать новый файл для сохранения базы"
-          >
-            Сохранить как
+            <span
+              className={`w-2 h-2 rounded-full ${
+                backupStatus.light === 'dirty'
+                  ? 'bg-white animate-pulse'
+                  : backupStatus.light === 'saved'
+                    ? 'bg-emerald-500'
+                    : 'bg-blue-500'
+              }`}
+            />
+            <Save size={13} />
+            <span>
+              {backupStatus.light === 'dirty'
+                ? `Бэкап (${backupStatus.unsavedChangesCount})`
+                : 'Ctrl+S'}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={onOpenBackupFile}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-white/75 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-blue-400 transition cursor-pointer"
-            title="Загрузить базу .budget.json с компьютера (или перетащите файл в окно)"
+            className="p-1.5 rounded-lg glass-inset hover:border-blue-400 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+            title="Открыть файл базы .budget.json (или перетащите в окно)"
           >
             <FolderOpen size={14} />
-            <span className="hidden sm:inline">Открыть</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setShowSnapshots((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
-              showSnapshots
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'bg-white/75 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 hover:border-blue-400'
+            onClick={() => toggleDrawer('snapshots')}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
+              drawer === 'snapshots'
+                ? 'bg-blue-600 text-white'
+                : 'glass-inset hover:border-blue-400 text-slate-600 dark:text-slate-300'
             }`}
-            title="Точки автовосстановления в IndexedDB (до 5 снимков)"
+            title="Точки автовосстановления в браузере"
           >
-            <History size={14} />
+            <History size={13} />
             <span>{snapshots.length}</span>
           </button>
         </div>
       </div>
 
-      {/* Форма создания нового профиля-песочницы */}
-      {showNewProfileForm && (
-        <div className="glass-panel rounded-2xl p-4 flex flex-wrap items-center gap-2.5">
+      {/* Подтверждение создания кликнутого пустого месяца из линейки */}
+      {pendingCreateKey && (
+        <div className="glass-card rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span>
+            Месяц <strong>{formatMonthLabel(pendingCreateKey, 'long')}</strong> ещё не создан.
+            Развернуть его из живого шаблона (структура и План перенесутся, Факт = 0 ₽)?
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const keyToCreate = pendingCreateKey;
+                setPendingCreateKey(null);
+                setBrowsedYear(null);
+                onCreateNextMonth(keyToCreate);
+              }}
+              className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer"
+            >
+              Создать месяц
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingCreateKey(null)}
+              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Выдвижная панель: Настройки профиля, резерва и удаление месяца */}
+      {drawer === 'profile' && (
+        <div className="glass-card rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              Название профиля
+            </label>
+            <input
+              type="text"
+              value={activeProfile.name}
+              onChange={(e) => onUpdateProfileMeta({ name: e.target.value })}
+              className="w-full py-1.5 px-2.5 text-xs sm:text-sm rounded-lg border bg-white/90 dark:bg-slate-900 border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              Стартовая копилка профиля ({formatMoney(activeProfile.initialReserve)})
+            </label>
+            <MoneyInput
+              compact
+              value={activeProfile.initialReserve}
+              ariaLabel="Стартовые накопления профиля"
+              onChange={(initialReserve) => onUpdateProfileMeta({ initialReserve })}
+            />
+          </div>
+
+          <div className="sm:col-span-2 flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => onSaveBackup(true)}
+              className="px-2.5 py-1.5 rounded-lg glass-inset text-xs font-medium hover:border-blue-400 cursor-pointer"
+            >
+              Сохранить базу как...
+            </button>
+
+            {monthKeys.length > 1 &&
+              (confirmDeleteMonth ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDeleteMonth(false);
+                    setDrawer('none');
+                    onDeleteMonth(activeMonthKey);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Подтвердить удаление {formatMonthLabel(activeMonthKey, 'short')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteMonth(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 glass-inset cursor-pointer"
+                >
+                  <Trash2 size={13} />
+                  <span>Удалить месяц</span>
+                </button>
+              ))}
+
+            {profiles.length > 1 &&
+              (confirmDeleteProfile ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDeleteProfile(false);
+                    setDrawer('none');
+                    onDeleteActiveProfile();
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Удалить профиль?
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteProfile(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 glass-inset cursor-pointer"
+                >
+                  <Trash2 size={13} />
+                  <span>Удалить профиль</span>
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
+
+      {/* Выдвижная панель: Новый профиль */}
+      {drawer === 'newProfile' && (
+        <div className="glass-card rounded-2xl p-3.5 flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold">Новый профиль (чистая песочница):</span>
           <input
             type="text"
@@ -242,100 +458,65 @@ export function PersonalToolbar({
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleCreateProfileSubmit();
             }}
-            placeholder="Например: Семейный бюджет / Отпуск"
-            className="flex-1 min-w-[200px] py-1.5 px-3 text-xs sm:text-sm rounded-xl border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500"
+            placeholder="Например: Семейный / Личный / Отпуск"
+            className="flex-1 min-w-[180px] py-1 px-2.5 text-xs sm:text-sm rounded-lg border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500"
           />
           <button
             type="button"
             onClick={handleCreateProfileSubmit}
-            className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+            className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer"
           >
             Создать
           </button>
           <button
             type="button"
-            onClick={() => setShowNewProfileForm(false)}
-            className="px-2.5 py-1.5 rounded-xl text-xs text-slate-500 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
+            onClick={() => setDrawer('none')}
+            className="px-2 py-1.5 rounded-lg text-xs text-slate-500 cursor-pointer"
           >
             Отмена
           </button>
         </div>
       )}
 
-      {/* Панель редактирования имени профиля и стартового резерва копилки */}
-      {showProfileSettings && (
-        <div className="glass-panel rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-          <div>
-            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              Название профиля
-            </label>
+      {/* Выдвижная панель: Живой шаблон */}
+      {drawer === 'template' && (
+        <div className="glass-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <label className="inline-flex items-center gap-2 cursor-pointer select-none text-slate-600 dark:text-slate-300">
             <input
-              type="text"
-              value={activeProfile.name}
-              onChange={(e) => onUpdateProfileMeta({ name: e.target.value })}
-              className="w-full py-2 px-3 text-sm rounded-lg border bg-white/85 dark:bg-slate-900 border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500"
+              type="checkbox"
+              checked={activeProfile.autoSyncTemplate}
+              onChange={(e) => onToggleAutoSyncTemplate(e.target.checked)}
+              className="rounded accent-blue-600 w-3.5 h-3.5 cursor-pointer"
             />
-          </div>
+            <span>
+              <strong>Автообновление живого шаблона:</strong> запоминать структуру, заметки и
+              «План» последнего месяца для будущих месяцев (история прошлых месяцев защищена)
+            </span>
+          </label>
 
-          <div>
-            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              Стартовые накопления (на начало ведения профиля)
-            </label>
-            <MoneyInput
-              value={activeProfile.initialReserve}
-              ariaLabel="Стартовые накопления профиля"
-              onChange={(initialReserve) => onUpdateProfileMeta({ initialReserve })}
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2">
-            {profiles.length > 1 && (
-              confirmDeleteProfile ? (
-                <div className="inline-flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmDeleteProfile(false);
-                      setShowProfileSettings(false);
-                      onDeleteActiveProfile();
-                    }}
-                    className="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Подтвердить удаление
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteProfile(false)}
-                    className="px-2.5 py-2 rounded-xl text-xs text-slate-500 cursor-pointer"
-                  >
-                    Отмена
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteProfile(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 hover:bg-rose-100 cursor-pointer"
-                >
-                  <Trash2 size={14} />
-                  <span>Удалить профиль</span>
-                </button>
-              )
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={handleForceSyncClick}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-semibold hover:bg-blue-100 transition cursor-pointer"
+          >
+            {templateSyncedFlash ? <Check size={13} /> : <RefreshCw size={13} />}
+            <span>
+              {templateSyncedFlash ? 'Шаблон обновлён!' : 'Сделать текущий месяц шаблоном'}
+            </span>
+          </button>
         </div>
       )}
 
-      {/* Точки автовосстановления IndexedDB */}
-      {showSnapshots && (
-        <div className="glass-panel rounded-2xl p-4 space-y-2.5">
+      {/* Выдвижная панель: Снимки восстановления IndexedDB */}
+      {drawer === 'snapshots' && (
+        <div className="glass-card rounded-2xl p-3.5 space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Последние точки восстановления в браузере (макс. 5)
-            </h3>
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+              Точки автовосстановления в браузере (до 5 последних)
+            </span>
             <button
               type="button"
-              onClick={() => setShowSnapshots(false)}
+              onClick={() => setDrawer('none')}
               className="text-xs text-slate-400 hover:text-slate-600 cursor-pointer"
             >
               Закрыть
@@ -343,26 +524,25 @@ export function PersonalToolbar({
           </div>
           {snapshots.length === 0 ? (
             <p className="text-xs text-slate-500">
-              Снимки создаются автоматически перед импортом бэкапов и при структурных операциях.
+              Снимки появятся автоматически при создании месяцев и перед импортом файлов.
             </p>
           ) : (
             <div className="divide-y divide-slate-200/70 dark:divide-slate-800 text-xs">
               {snapshots.map((snap) => (
-                <div key={snap.id} className="py-2 flex items-center justify-between gap-2">
+                <div key={snap.id} className="py-1.5 flex items-center justify-between gap-2">
                   <div>
                     <span className="font-semibold">
                       {new Date(snap.createdAt).toLocaleString('ru-RU')}
                     </span>{' '}
-                    • <span className="text-slate-500">{snap.reason}</span> ({snap.profileCount}{' '}
-                    проф.)
+                    • <span className="text-slate-500">{snap.reason}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => {
                       onRestoreSnapshot(snap.id);
-                      setShowSnapshots(false);
+                      setDrawer('none');
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-semibold hover:bg-blue-100 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-semibold cursor-pointer"
                   >
                     Восстановить
                   </button>
@@ -372,165 +552,6 @@ export function PersonalToolbar({
           )}
         </div>
       )}
-
-      {/* Навигатор по месяцам + Живой шаблон (masterTemplate) */}
-      <div className="glass-panel rounded-2xl p-3.5 sm:p-4 space-y-3">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          {/* Переключатель активного месяца */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!prevKey}
-              onClick={() => prevKey && onSelectMonth(prevKey)}
-              className="p-1.5 rounded-xl bg-white/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 disabled:opacity-35 hover:border-blue-400 cursor-pointer"
-              title="Предыдущий созданный месяц"
-            >
-              <ChevronLeft size={16} />
-            </button>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5">
-              {monthKeys.map((key) => {
-                const isSelected = key === activeMonthKey;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => {
-                      setConfirmDeleteMonth(false);
-                      onSelectMonth(key);
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                      isSelected
-                        ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
-                        : 'bg-white/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:border-blue-400'
-                    }`}
-                  >
-                    {formatMonthLabel(key, monthKeys.length > 6 ? 'short' : 'long')}
-                  </button>
-                );
-              })}
-            </div>
-
-            <button
-              type="button"
-              disabled={!nextExistingKey}
-              onClick={() => nextExistingKey && onSelectMonth(nextExistingKey)}
-              className="p-1.5 rounded-xl bg-white/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 disabled:opacity-35 hover:border-blue-400 cursor-pointer"
-              title="Следующий созданный месяц"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-
-          {/* Кнопка создания следующего месяца из Живого шаблона */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onCreateNextMonth()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm shadow-blue-600/20 transition cursor-pointer"
-              title="Переносит актуальные категории, статьи, описания и План из живого шаблона, обнуляя колонку Факт"
-            >
-              <CalendarPlus size={15} />
-              <span>+ {formatMonthLabel(nextTemplateMonthKey, 'long')} (по шаблону)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowCustomMonthPicker((v) => !v)}
-              className="px-2.5 py-2 rounded-xl text-xs font-medium bg-white/75 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-400 transition cursor-pointer"
-              title="Создать или выбрать произвольный месяц YYYY-MM"
-            >
-              Выбрать месяц...
-            </button>
-
-            {monthKeys.length > 1 && (
-              confirmDeleteMonth ? (
-                <div className="inline-flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmDeleteMonth(false);
-                      onDeleteMonth(activeMonthKey);
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Удалить {formatMonthLabel(activeMonthKey, 'short')}?
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteMonth(false)}
-                    className="px-2 py-1.5 rounded-lg text-xs text-slate-500 cursor-pointer"
-                  >
-                    Отмена
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteMonth(true)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
-                  title="Удалить текущий открытый месяц"
-                >
-                  <Trash2 size={15} />
-                </button>
-              )
-            )}
-          </div>
-        </div>
-
-        {showCustomMonthPicker && (
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-blue-100/70 dark:border-slate-800">
-            <span className="text-xs text-slate-500">Создать месяц из живого шаблона:</span>
-            <input
-              type="month"
-              value={customMonthInput}
-              onChange={(e) => setCustomMonthInput(e.target.value)}
-              className="py-1.5 px-2.5 text-xs rounded-lg border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700"
-            />
-            <button
-              type="button"
-              disabled={!isValidMonthKey(customMonthInput)}
-              onClick={() => {
-                if (isValidMonthKey(customMonthInput)) {
-                  onCreateNextMonth(customMonthInput);
-                  setShowCustomMonthPicker(false);
-                }
-              }}
-              className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
-            >
-              Перейти / Создать
-            </button>
-          </div>
-        )}
-
-        {/* Управление Живым шаблоном */}
-        <div className="pt-2 border-t border-blue-100/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <label className="inline-flex items-center gap-2 cursor-pointer select-none text-slate-600 dark:text-slate-300">
-            <input
-              type="checkbox"
-              checked={activeProfile.autoSyncTemplate}
-              onChange={(e) => onToggleAutoSyncTemplate(e.target.checked)}
-              className="rounded accent-blue-600 w-3.5 h-3.5 cursor-pointer"
-            />
-            <span>
-              <strong>Живой шаблон:</strong> автоматически запоминать изменения категорий, статей и
-              сумм «План» для будущих месяцев (прошлые месяцы не меняются)
-            </span>
-          </label>
-
-          <button
-            type="button"
-            onClick={handleForceSyncClick}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50/80 dark:bg-slate-800 text-blue-700 dark:text-blue-300 hover:bg-blue-100 transition cursor-pointer"
-            title="Принудительно записать структуру и плановые суммы открытого месяца в живой шаблон"
-          >
-            {templateSyncedFlash ? <Check size={13} /> : <RefreshCw size={13} />}
-            <span>
-              {templateSyncedFlash ? 'Шаблон обновлён!' : 'Запомнить этот месяц как шаблон'}
-            </span>
-          </button>
-        </div>
-      </div>
     </div>
   );
 }
