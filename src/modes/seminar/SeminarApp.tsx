@@ -13,6 +13,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { AppFooter } from '../../components/shared/AppFooter';
+import { BudgetTopPanel } from '../../components/shared/BudgetTopPanel';
 import { BudgetTreeEditor } from '../../components/shared/BudgetTreeEditor';
 import { EconomicInsightsList } from '../../components/shared/KpiCards';
 import { OverviewTab } from '../../components/shared/OverviewTab';
@@ -25,7 +27,6 @@ import {
   generateEconomicInsights,
 } from '../../core/calculator';
 import { getCurrentMonthKey } from '../../core/defaults';
-import { formatMoney, formatSignedMoney } from '../../core/money';
 import { createSeminarPreset, type SeminarPresetId } from '../../core/presets';
 import {
   exportSeminarJsonFile,
@@ -48,7 +49,7 @@ export interface SeminarAppProps {
 }
 
 type SeminarTab = 'overview' | 'budget' | 'analytics';
-type MobileBudgetSection = 'expenses' | 'incomes' | 'family';
+type MobileBudgetSection = 'expenses' | 'incomes';
 
 export function SeminarApp({ theme, onToggleTheme }: SeminarAppProps) {
   const [boot] = useState<{ initial: SeminarState; fromSharedUrl: boolean }>(() => {
@@ -111,7 +112,7 @@ export function SeminarApp({ theme, onToggleTheme }: SeminarAppProps) {
       type: 'ok',
       text:
         presetId === 'empty'
-          ? 'Загружен пустой шаблон — настройте семью и статьи во вкладке «Бюджет».'
+          ? 'Загружен пустой шаблон — настройте паспорт семьи и статьи бюджета.'
           : `Загружен учебный кейс «${preset.family.familyName}».`,
     });
     if (presetId === 'empty') {
@@ -153,7 +154,6 @@ export function SeminarApp({ theme, onToggleTheme }: SeminarAppProps) {
       {/* Тонкая стеклянная шапка Контура 1 */}
       <header className="glass-bar sticky top-0 z-30 no-print">
         <div className="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-          {/* Бренд */}
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/25 shrink-0">
               <GraduationCap size={20} />
@@ -168,7 +168,6 @@ export function SeminarApp({ theme, onToggleTheme }: SeminarAppProps) {
             </div>
           </div>
 
-          {/* Центральный переключатель 3 вкладок */}
           <nav
             aria-label="Разделы тренажёра"
             className="order-3 md:order-2 w-full md:w-auto grid grid-cols-3 md:inline-flex rounded-xl p-1 glass-inset"
@@ -213,7 +212,6 @@ export function SeminarApp({ theme, onToggleTheme }: SeminarAppProps) {
             </button>
           </nav>
 
-          {/* Правая группа утилит */}
           <div className="order-2 md:order-3 flex items-center gap-1.5">
             <button
               type="button"
@@ -300,7 +298,7 @@ export function SeminarApp({ theme, onToggleTheme }: SeminarAppProps) {
           </div>
         )}
 
-        {/* ВКЛАДКА 1: ОБЗОР (ТАБЛО НА ОДИН ЭКРАН НОУТБУКА) */}
+        {/* ВКЛАДКА 1: ОБЗОР */}
         {activeTab === 'overview' && (
           <OverviewTab
             contour="seminar"
@@ -309,101 +307,77 @@ export function SeminarApp({ theme, onToggleTheme }: SeminarAppProps) {
             insights={insights}
             currentReserve={state.family.initialReserve}
             membersCount={state.family.membersCount}
-            onGoToBudget={() => setActiveTab('budget')}
+            onGoToBudget={(flow) => {
+              setMobileSection(flow === 'income' ? 'incomes' : 'expenses');
+              setActiveTab('budget');
+            }}
             onGoToAnalytics={() => setActiveTab('analytics')}
             topBannerSlot={
               <FamilyOverviewBanner
                 family={state.family}
                 monthLabel={monthLabel}
                 onSelectPreset={handleSelectPreset}
-                onEditPassport={() => {
-                  setMobileSection('family');
-                  setActiveTab('budget');
-                }}
+                onEditPassport={() => setActiveTab('budget')}
               />
             }
           />
         )}
 
-        {/* ВКЛАДКА 2: БЮДЖЕТ (РАБОЧИЙ ЛИСТ: РАСХОДЫ СЛЕВА — ДОХОДЫ И СЕМЬЯ СПРАВА) */}
+        {/* ВКЛАДКА 2: БЮДЖЕТ (ВЕРХНИЙ ОБЪЕДИНЁННЫЙ БЛОК + 2 ЧИСТЫЕ КОЛОНКИ 50 / 50) */}
         {activeTab === 'budget' && (
-          <div className="space-y-3">
-            {/* Компактная сводная полоса живого баланса + мобильный переключатель секций */}
-            <div className="glass-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Доходы:{' '}
-                  <strong className="text-emerald-600 dark:text-emerald-400">
-                    {formatMoney(metrics.totalIncomeFact)}
-                  </strong>
-                </span>
-                <span className="text-slate-500 dark:text-slate-400">
-                  Расходы:{' '}
-                  <strong className="text-slate-900 dark:text-white">
-                    {formatMoney(metrics.totalExpenseFact)}
-                  </strong>
-                </span>
-                <span className="text-slate-500 dark:text-slate-400">
-                  Баланс:{' '}
-                  <strong
-                    className={
-                      metrics.netFact >= 0
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-rose-600 dark:text-rose-400'
-                    }
-                  >
-                    {formatSignedMoney(metrics.netFact)}
-                  </strong>
-                </span>
-              </div>
+          <div className="space-y-3.5">
+            <BudgetTopPanel
+              contour="seminar"
+              monthLabel={monthLabel}
+              metrics={metrics}
+              openingReserve={state.family.initialReserve}
+              leftSlot={
+                <FamilyPassportCard
+                  embedded
+                  family={state.family}
+                  monthKey={safeMonthKey}
+                  onChangeFamily={(family) => setState((prev) => ({ ...prev, family }))}
+                  onChangeMonthKey={(monthKey) =>
+                    setState((prev) => ({
+                      ...prev,
+                      budget: { ...prev.budget, monthKey },
+                    }))
+                  }
+                  onSelectPreset={handleSelectPreset}
+                />
+              }
+            />
 
-              {/* Переключатель секций на смартфоне (< lg) */}
-              <div className="grid grid-cols-3 lg:hidden w-full sm:w-auto rounded-xl p-0.5 glass-inset">
-                <button
-                  type="button"
-                  onClick={() => setMobileSection('expenses')}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                    mobileSection === 'expenses'
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  Расходы
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobileSection('incomes')}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                    mobileSection === 'incomes'
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  Доходы
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobileSection('family')}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                    mobileSection === 'family'
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  Семья
-                </button>
-              </div>
-
-              <span className="hidden lg:inline text-[11px] text-slate-400">
-                Подсказка: в ячейках сумм можно складывать чеки через «+» (например, 1500+420)
-              </span>
+            {/* Переключатель секций на смартфоне (< lg) */}
+            <div className="grid grid-cols-2 lg:hidden rounded-xl p-1 glass-card">
+              <button
+                type="button"
+                onClick={() => setMobileSection('expenses')}
+                className={`py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  mobileSection === 'expenses'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Расходы
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileSection('incomes')}
+                className={`py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  mobileSection === 'incomes'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Доходы
+              </button>
             </div>
 
-            {/* Двухколоночный рабочий лист на ноутбуке */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              {/* Левая колонка (7/12): Расходы + строка Баланса */}
+            {/* Две чистые равноширинные колонки 50 / 50 */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <div
-                className={`lg:col-span-7 ${
+                className={`min-w-0 ${
                   mobileSection === 'expenses' ? 'block' : 'hidden lg:block'
                 }`}
               >
@@ -414,10 +388,6 @@ export function SeminarApp({ theme, onToggleTheme }: SeminarAppProps) {
                   totalPlan={metrics.totalExpensePlan}
                   totalFact={metrics.totalExpenseFact}
                   showItemDescriptions={false}
-                  netBalanceFooter={{
-                    netPlan: metrics.netPlan,
-                    netFact: metrics.netFact,
-                  }}
                   onChange={(expenseCategories) =>
                     setState((prev) => ({
                       ...prev,
@@ -427,43 +397,25 @@ export function SeminarApp({ theme, onToggleTheme }: SeminarAppProps) {
                 />
               </div>
 
-              {/* Правая колонка (5/12): Доходы + Паспорт учебной семьи */}
               <div
-                className={`lg:col-span-5 space-y-4 ${
-                  mobileSection !== 'expenses' ? 'block' : 'hidden lg:block'
+                className={`min-w-0 ${
+                  mobileSection === 'incomes' ? 'block' : 'hidden lg:block'
                 }`}
               >
-                <div className={mobileSection === 'incomes' ? 'block' : 'hidden lg:block'}>
-                  <BudgetTreeEditor
-                    flow="income"
-                    categories={state.budget.incomeCategories}
-                    summaries={metrics.incomeCategories}
-                    totalPlan={metrics.totalIncomePlan}
-                    totalFact={metrics.totalIncomeFact}
-                    showItemDescriptions={false}
-                    onChange={(incomeCategories) =>
-                      setState((prev) => ({
-                        ...prev,
-                        budget: { ...prev.budget, incomeCategories },
-                      }))
-                    }
-                  />
-                </div>
-
-                <div className={mobileSection === 'family' ? 'block' : 'hidden lg:block'}>
-                  <FamilyPassportCard
-                    family={state.family}
-                    monthKey={safeMonthKey}
-                    onChangeFamily={(family) => setState((prev) => ({ ...prev, family }))}
-                    onChangeMonthKey={(monthKey) =>
-                      setState((prev) => ({
-                        ...prev,
-                        budget: { ...prev.budget, monthKey },
-                      }))
-                    }
-                    onSelectPreset={handleSelectPreset}
-                  />
-                </div>
+                <BudgetTreeEditor
+                  flow="income"
+                  categories={state.budget.incomeCategories}
+                  summaries={metrics.incomeCategories}
+                  totalPlan={metrics.totalIncomePlan}
+                  totalFact={metrics.totalIncomeFact}
+                  showItemDescriptions={false}
+                  onChange={(incomeCategories) =>
+                    setState((prev) => ({
+                      ...prev,
+                      budget: { ...prev.budget, incomeCategories },
+                    }))
+                  }
+                />
               </div>
             </div>
           </div>
@@ -485,16 +437,10 @@ export function SeminarApp({ theme, onToggleTheme }: SeminarAppProps) {
         )}
       </main>
 
-      <footer className="max-w-7xl mx-auto w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500 no-print">
-        <span>Практикум расчёта семейного бюджета • РХТУ им. Д. И. Менделеева</span>
-        <button
-          type="button"
-          onClick={() => setIsLocalModalOpen(true)}
-          className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
-        >
-          Скачать полную локальную версию на ПК (FamilyBudget-Local.html)
-        </button>
-      </footer>
+      <AppFooter
+        contour="seminar"
+        onOpenLocalModal={() => setIsLocalModalOpen(true)}
+      />
 
       <ShareLinkModal
         isOpen={isShareOpen}

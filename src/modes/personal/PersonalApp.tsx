@@ -8,12 +8,13 @@ import {
   type DragEvent,
 } from 'react';
 import {
+  CalendarCheck,
   CalendarRange,
+  FileText,
   FlaskConical,
   HardDrive,
   LayoutDashboard,
   Moon,
-  PiggyBank,
   Printer,
   ShieldAlert,
   Sun,
@@ -21,6 +22,11 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
+import { AppFooter } from '../../components/shared/AppFooter';
+import {
+  BudgetTopPanel,
+  stampMonthNoteWithToday,
+} from '../../components/shared/BudgetTopPanel';
 import { BudgetTreeEditor } from '../../components/shared/BudgetTreeEditor';
 import { EconomicInsightsList } from '../../components/shared/KpiCards';
 import { OverviewTab } from '../../components/shared/OverviewTab';
@@ -47,9 +53,8 @@ import {
   createSandboxProfile,
   getCurrentMonthKey,
   instantiateMonthFromTemplate,
-  rub,
 } from '../../core/defaults';
-import { formatMoney, formatSignedMoney } from '../../core/money';
+import { formatMoney } from '../../core/money';
 import {
   getBackupStatus,
   importPersonalBackupFromFile,
@@ -90,9 +95,9 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
   const [analyticsMode, setAnalyticsMode] = useState<AnalyticsSubMode>('period');
   const [mobileSection, setMobileSection] = useState<MobilePersonalSection>('expenses');
   const [stressConfig, setStressConfig] = useState<StressTestConfig>({
-    inflationPercent: 10,
-    loseAdditionalIncome: true,
-    unexpectedExpense: rub(30_000),
+    inflationPercent: 0,
+    loseAdditionalIncome: false,
+    unexpectedExpense: 0,
   });
   const [periodRange, setPeriodRange] = useState<{ start: MonthKey; end: MonthKey } | null>(
     null
@@ -348,6 +353,19 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
     );
   };
 
+  const handleUpdateMonthNote = (monthNote: string) => {
+    updateActiveProfile((prof) =>
+      updateProfileMonth(prof, {
+        ...activeMonth,
+        monthNote,
+      })
+    );
+  };
+
+  const handleStampToday = () => {
+    handleUpdateMonthNote(stampMonthNoteWithToday(activeMonth.monthNote ?? ''));
+  };
+
   const handleCreateNextMonth = (customKey?: MonthKey) => {
     let createdKey: MonthKey = activeMonthKey;
     updateActiveProfile((prof) => {
@@ -431,7 +449,6 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
             </div>
           </div>
 
-          {/* Единый переключатель 3 вкладок */}
           <nav
             aria-label="Разделы приложения"
             className="order-3 md:order-2 w-full md:w-auto grid grid-cols-3 md:inline-flex rounded-xl p-1 glass-inset"
@@ -604,7 +621,7 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
           </div>
         )}
 
-        {/* ВКЛАДКА 1: ОБЗОР ВЫБРАННОГО МЕСЯЦА */}
+        {/* ВКЛАДКА 1: ОБЗОР ВЫБРАННОГО МЕСЯЦА (+ однострочное примечание статуса записей) */}
         {activeTab === 'overview' && (
           <OverviewTab
             contour="personal"
@@ -613,80 +630,116 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
             insights={insights}
             currentReserve={openingReserve}
             closingReserve={closingReserve}
-            onGoToBudget={() => setActiveTab('budget')}
+            onGoToBudget={(flow) => {
+              setMobileSection(flow === 'income' ? 'incomes' : 'expenses');
+              setActiveTab('budget');
+            }}
             onGoToAnalytics={() => setActiveTab('analytics')}
+            topBannerSlot={
+              <section className="glass-card rounded-2xl px-4 py-2 flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="w-7 h-7 rounded-lg bg-blue-600/10 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
+                    <FileText size={14} />
+                  </span>
+                  <input
+                    type="text"
+                    value={activeMonth.monthNote ?? ''}
+                    onChange={(e) => handleUpdateMonthNote(e.target.value)}
+                    placeholder={`Примечание к месяцу (${monthLabel}): например, до какого числа записаны траты...`}
+                    aria-label="Примечание к месяцу"
+                    className="min-w-0 flex-1 text-xs sm:text-[13px] bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-500 focus:bg-white/90 dark:focus:bg-slate-900 rounded-lg px-2 py-1 focus:outline-none transition"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleStampToday}
+                  className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/70 text-[11px] font-semibold hover:bg-blue-100 transition cursor-pointer shrink-0"
+                  title="Поставить сегодняшнюю дату отметки трат"
+                >
+                  <CalendarCheck size={12} />
+                  <span>Записано сегодня</span>
+                </button>
+              </section>
+            }
           />
         )}
 
-        {/* ВКЛАДКА 2: БЮДЖЕТ (РАСХОДЫ СЛЕВА — ДОХОДЫ, КОПИЛКА И ЗАМЕТКИ СПРАВА) */}
+        {/* ВКЛАДКА 2: БЮДЖЕТ (ВЕРХНИЙ БЛОК С ПРИМЕЧАНИЕМ И КОПИЛКОЙ + 2 ЧИСТЫЕ КОЛОНКИ 50 / 50) */}
         {activeTab === 'budget' && (
-          <div className="space-y-3">
-            {/* Сводная полоса месяца + мобильный переключатель */}
-            <div className="glass-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
-                <span className="font-semibold text-blue-700 dark:text-blue-300">
-                  {monthLabel}
-                </span>
-                <span className="text-slate-500">
-                  Доходы:{' '}
-                  <strong className="text-emerald-600 dark:text-emerald-400">
-                    {formatMoney(metrics.totalIncomeFact)}
-                  </strong>
-                </span>
-                <span className="text-slate-500">
-                  Расходы:{' '}
-                  <strong className="text-slate-900 dark:text-white">
-                    {formatMoney(metrics.totalExpenseFact)}
-                  </strong>
-                </span>
-                <span className="text-slate-500">
-                  Баланс:{' '}
-                  <strong
-                    className={
-                      metrics.netFact >= 0
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-rose-600 dark:text-rose-400'
-                    }
-                  >
-                    {formatSignedMoney(metrics.netFact)}
-                  </strong>
-                </span>
-              </div>
+          <div className="space-y-3.5">
+            <BudgetTopPanel
+              contour="personal"
+              monthLabel={monthLabel}
+              metrics={metrics}
+              openingReserve={openingReserve}
+              closingReserve={closingReserve}
+              leftSlot={
+                <div className="h-full flex flex-col justify-between space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
+                        <FileText size={15} />
+                      </div>
+                      <div>
+                        <h2 className="text-sm font-bold tracking-tight">
+                          Примечание к месяцу ({monthLabel})
+                        </h2>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Удобно отмечать, до какого числа внесены траты по картам, и вести чек-лист
+                        </p>
+                      </div>
+                    </div>
 
-              <div className="grid grid-cols-2 lg:hidden w-full sm:w-auto rounded-xl p-0.5 glass-inset">
-                <button
-                  type="button"
-                  onClick={() => setMobileSection('expenses')}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                    mobileSection === 'expenses'
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  Расходы
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobileSection('incomes')}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                    mobileSection === 'incomes'
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  Доходы и заметки
-                </button>
-              </div>
+                    <button
+                      type="button"
+                      onClick={handleStampToday}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/70 text-[11px] font-semibold hover:bg-blue-100 transition cursor-pointer shrink-0"
+                      title="Вставить или обновить отметку «Траты записаны до ДД.ММ»"
+                    >
+                      <CalendarCheck size={12} />
+                      <span>Записано сегодня</span>
+                    </button>
+                  </div>
 
-              <span className="hidden lg:inline text-[11px] text-slate-400">
-                В ячейках можно складывать чеки через «+» и «−» (например: 1550+3400-120)
-              </span>
+                  <textarea
+                    rows={5}
+                    value={activeMonth.monthNote ?? ''}
+                    onChange={(e) => handleUpdateMonthNote(e.target.value)}
+                    placeholder="Например: Траты записаны до 24.01 (Сбер + Т-Банк). Запланированные крупные покупки, подарки, напоминания..."
+                    className="w-full flex-1 min-h-[120px] text-xs sm:text-[13px] rounded-xl p-3 bg-white/90 dark:bg-slate-900/85 border border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500 resize-y leading-relaxed"
+                  />
+                </div>
+              }
+            />
+
+            <div className="grid grid-cols-2 lg:hidden rounded-xl p-1 glass-card">
+              <button
+                type="button"
+                onClick={() => setMobileSection('expenses')}
+                className={`py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  mobileSection === 'expenses'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Расходы
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileSection('incomes')}
+                className={`py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  mobileSection === 'incomes'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Доходы
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              {/* Левая колонка (7/12): Расходы */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <div
-                className={`lg:col-span-7 ${
+                className={`min-w-0 ${
                   mobileSection === 'expenses' ? 'block' : 'hidden lg:block'
                 }`}
               >
@@ -697,10 +750,6 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
                   totalPlan={metrics.totalExpensePlan}
                   totalFact={metrics.totalExpenseFact}
                   showItemDescriptions={true}
-                  netBalanceFooter={{
-                    netPlan: metrics.netPlan,
-                    netFact: metrics.netFact,
-                  }}
                   onChange={(expenseCategories) =>
                     updateActiveProfile((prof) =>
                       updateProfileMonth(prof, { ...activeMonth, expenseCategories })
@@ -709,9 +758,8 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
                 />
               </div>
 
-              {/* Правая колонка (5/12): Доходы + Копилка месяца + Заметки и чек-лист */}
               <div
-                className={`lg:col-span-5 space-y-4 ${
+                className={`min-w-0 ${
                   mobileSection === 'incomes' ? 'block' : 'hidden lg:block'
                 }`}
               >
@@ -728,70 +776,12 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
                     )
                   }
                 />
-
-                {/* Движение сквозной копилки в этом месяце */}
-                <div className="glass-card rounded-2xl p-4 space-y-2.5 tabular-nums">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
-                      <PiggyBank size={15} className="text-blue-600 dark:text-blue-400" />
-                      <span>Накопления ({monthLabel})</span>
-                    </span>
-                    <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
-                      {formatMoney(closingReserve)}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <div className="p-2 rounded-xl glass-inset">
-                      <div className="text-[10px] text-slate-500">На начало</div>
-                      <div className="font-semibold mt-0.5">{formatMoney(openingReserve)}</div>
-                    </div>
-                    <div className="p-2 rounded-xl glass-inset">
-                      <div className="text-[10px] text-slate-500">План остатка</div>
-                      <div className="font-semibold mt-0.5">
-                        {formatSignedMoney(metrics.netPlan)}
-                      </div>
-                    </div>
-                    <div className="p-2 rounded-xl glass-inset">
-                      <div className="text-[10px] text-slate-500">Факт в копилку</div>
-                      <div
-                        className={`font-bold mt-0.5 ${
-                          metrics.netFact >= 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-rose-600 dark:text-rose-400'
-                        }`}
-                      >
-                        {formatSignedMoney(metrics.netFact)}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Поле для чек-листа / подарков / крупных плановых трат месяца */}
-                <div className="glass-card rounded-2xl p-4 space-y-2">
-                  <label className="block text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
-                    Заметки и чек-лист месяца ({monthLabel})
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={activeMonth.monthNote ?? ''}
-                    onChange={(e) =>
-                      updateActiveProfile((prof) =>
-                        updateProfileMonth(prof, {
-                          ...activeMonth,
-                          monthNote: e.target.value,
-                        })
-                      )
-                    }
-                    placeholder="Например: заполнено по картам до 25 числа, список подарков, разовые крупные покупки..."
-                    className="w-full text-xs rounded-xl p-2.5 bg-white/90 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500 resize-y leading-relaxed"
-                  />
-                </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* ВКЛАДКА 3: АНАЛИТИКА (ПЕРЕКЛЮЧАТЕЛЬ ДИНАМИКА 2–24 МЕС. | ПЕСОЧНИЦА «А ЧТО ЕСЛИ?») */}
+        {/* ВКЛАДКА 3: АНАЛИТИКА (ДИНАМИКА 2–24 МЕС. | ПЕСОЧНИЦА «А ЧТО ЕСЛИ?») */}
         {activeTab === 'analytics' && (
           <div className="space-y-3.5">
             <div className="glass-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -854,10 +844,7 @@ export function PersonalApp({ theme, onToggleTheme }: PersonalAppProps) {
         )}
       </main>
 
-      <footer className="max-w-7xl mx-auto w-full px-4 py-2.5 text-center text-[11px] text-slate-400 dark:text-slate-500 no-print">
-        Локальная версия • Данные хранятся только на вашем ПК • <code>Ctrl + S</code> — быстрый
-        бэкап, перетащите <code>.budget.json</code> в окно для импорта
-      </footer>
+      <AppFooter contour="personal" />
 
       <PrintReport
         contour="personal"

@@ -104,9 +104,9 @@ export function createSeminarPreset(presetId: SeminarPresetId): SeminarState {
         'exp-gifts': [3_000, 4_500],
       }),
       stressTest: {
-        inflationPercent: 12,
-        loseAdditionalIncome: true,
-        unexpectedExpense: rub(35_000),
+        inflationPercent: 0,
+        loseAdditionalIncome: false,
+        unexpectedExpense: 0,
       },
     };
   }
@@ -146,9 +146,9 @@ export function createSeminarPreset(presetId: SeminarPresetId): SeminarState {
       'exp-unexpected': [2_000, 1_500],
     }),
     stressTest: {
-      inflationPercent: 10,
-      loseAdditionalIncome: true,
-      unexpectedExpense: rub(15_000),
+      inflationPercent: 0,
+      loseAdditionalIncome: false,
+      unexpectedExpense: 0,
     },
   };
 }

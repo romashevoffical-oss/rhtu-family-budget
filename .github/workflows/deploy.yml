@@ -1,4 +1,83 @@
-- name: Create or update Latest GitHub Release
+name: Build & Deploy Dual Contours
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: "pages-and-release-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Typecheck & Dual Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Contour 1 (Web) & Contour 2 (Local Single-File)
+        run: npm run build:all
+
+      - name: Package ZIP archive for Local Contour
+        run: zip -j dist/local/FamilyBudget-Local.zip dist/local/FamilyBudget-Local.html
+
+      - name: Upload GitHub Pages artifact (Contour 1)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/web
+
+      - name: Upload Local App bundle artifact (Contour 2)
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-budget-local
+          path: |
+            dist/local/FamilyBudget-Local.html
+            dist/local/FamilyBudget-Local.zip
+
+  deploy-pages:
+    name: Deploy Contour 1 to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  publish-release:
+    name: Publish Contour 2 to GitHub Releases
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Local App artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: family-budget-local
+          path: release-assets
+
+      - name: Create or update Latest GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -9,15 +88,18 @@
           TAG="v${PKG_VERSION%.0}"
           BUILD_DATE=$(date -u +"%Y-%m-%d %H:%M UTC")
 
-          NOTES="## Что нового в ${TAG}
-          - **Glassmorphism 2.0 и 3 вкладки («Обзор» / «Бюджет» / «Аналитика»):** вся сводка месяца теперь умещается на одном экране ноутбука.
-          - **Рабочий лист Side-by-Side:** расходы слева, доходы, накопления и заметки/паспорт семьи справа.
-          - **Калькулятор чеков прямо в ячейках:** можно вводить суммы через \`+\` и \`-\` (например, \`1550+3400-120\`) с живым превью результата.
-          - **Локальная версия:** компактная лента выбора года \`‹ YYYY ›\` и 12 месяцев поверх вкладок + песочница стресс-теста «А что если?».
+          cat <<EOF > release_notes.md
+          ## Что нового в ${TAG}
+          - **Единый Glassmorphism 2.0 и 3 вкладки («Обзор» / «Бюджет» / «Аналитика»):** трёхуровневое стекло с поддержкой светлой и тёмной темы, выровненная сетка для ноутбуков и адаптация под смартфоны.
+          - **Симметричный «Обзор» (50 / 50):** полный список категорий Расходов и Доходов без внутренних скроллбаров с раскрытием статей, индивидуальная цветовая палитра категорий и строго сине-красная семантика в блоке «План против факта».
+          - **Рабочий лист «Бюджет» в стиле Excel:** объединённый верхний блок (Паспорт семьи в веб-версии / Примечание с кнопкой «Записано сегодня» в локальной + живая сводка и результат в копилку), равноценные колонки 50 / 50, автоперенос длинных названий, навигация стрелками и \`Enter\`.
+          - **Калькулятор чеков и быстрое пополнение:** сложение чеков через \`+\` / \`-\` прямо в ячейках (\`1550+3400-120\`) и кнопка/клавиша \`+\` для добавления недельных трат к накопленной сумме.
+          - **Локальная версия и песочница «А что если?»:** лента выбора года \`‹ YYYY ›\` и 12 месяцев поверх вкладок, чистый старт стресс-теста с нулей, аналитика за 2–24 месяца и стеклянный подвал \`romashev_development\`.
 
           ---
           - **Быстрый запуск на ПК:** скачайте \`FamilyBudget-Local.html\` (или архив \`FamilyBudget-Local.zip\`) и откройте двойным кликом в любом браузере.
-          - **Сборка из коммита:** \`${GITHUB_SHA::7}\` • **Обновлено:** ${BUILD_DATE}"
+          - **Сборка из коммита:** \`${GITHUB_SHA::7}\` • **Обновлено:** ${BUILD_DATE}
+          EOF
 
           git tag -f "$TAG" "$GITHUB_SHA"
           git push -f origin "refs/tags/$TAG"
@@ -29,7 +111,7 @@
               --clobber
             gh release edit "$TAG" \
               --title "Семейный Бюджет ${TAG} — Локальная версия для ПК" \
-              --notes "$NOTES" \
+              --notes-file release_notes.md \
               --latest
           else
             gh release create "$TAG" \
@@ -37,6 +119,6 @@
               release-assets/FamilyBudget-Local.zip \
               --target "$GITHUB_SHA" \
               --title "Семейный Бюджет ${TAG} — Локальная версия для ПК" \
-              --notes "$NOTES" \
+              --notes-file release_notes.md \
               --latest
           fi

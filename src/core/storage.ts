@@ -139,7 +139,16 @@ export function loadSeminarState(): SeminarState {
     const raw = window.localStorage.getItem(SEMINAR_STORAGE_KEY);
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
-      if (isValidSeminarState(parsed)) return parsed;
+      if (isValidSeminarState(parsed)) {
+        return {
+          ...parsed,
+          stressTest: {
+            inflationPercent: 0,
+            loseAdditionalIncome: false,
+            unexpectedExpense: 0,
+          },
+        };
+      }
     }
   } catch {
     // Откат к демо-кейсу Соколовых при ошибке чтения

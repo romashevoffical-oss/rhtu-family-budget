@@ -10,23 +10,64 @@ import {
 } from '../../core/money';
 import type { Kopecks } from '../../core/types';
 
-export const CHART_PALETTE = [
-  '#2563eb', // синий РХТУ
-  '#0ea5e9', // голубой
-  '#6366f1', // индиго
-  '#10b981', // изумрудный
-  '#f59e0b', // янтарный
-  '#ec4899', // розовый
-  '#8b5cf6', // фиолетовый
-  '#14b8a6', // бирюзовый
-  '#f43f5e', // коралловый
+/**
+ * Индивидуальная палитра категорий.
+ * Намеренно НЕ содержит сигнальный красный (#ef4444) и сравнительный синий (#2563eb),
+ * которые зарезервированы исключительно для графика «План против факта».
+ */
+export const CATEGORY_PALETTE = [
+  '#0d9488', // бирюзовый (Teal)
+  '#f59e0b', // янтарный (Amber)
+  '#8b5cf6', // фиолетовый (Violet)
+  '#10b981', // изумрудный (Emerald)
+  '#06b6d4', // небесно-голубой (Cyan)
+  '#d946ef', // орхидея (Orchid)
+  '#84cc16', // лаймовый (Lime)
+  '#6366f1', // индиго-лавандовый (Indigo)
+  '#eab308', // золотой (Gold)
+  '#14b8a6', // морская волна (Turquoise)
+  '#a855f7', // аметистовый (Purple)
+  '#64748b', // сланцевый (Slate)
 ] as const;
+
+export const CHART_PALETTE = CATEGORY_PALETTE;
+
+const FIXED_CATEGORY_COLORS: Readonly<Record<string, string>> = {
+  // Расходы (9 базовых категорий)
+  'exp-housing': '#0d9488',
+  'exp-food': '#f59e0b',
+  'exp-transport': '#06b6d4',
+  'exp-taxes': '#8b5cf6',
+  'exp-debt': '#64748b',
+  'exp-health': '#10b981',
+  'exp-clothing': '#d946ef',
+  'exp-education': '#84cc16',
+  'exp-leisure': '#eab308',
+  // Доходы (3 базовые категории)
+  'inc-primary': '#10b981',
+  'inc-additional': '#06b6d4',
+  'inc-social': '#a855f7',
+};
+
+/** Возвращает стабильный собственный цвет категории независимо от выполнения плана */
+export function getCategoryColor(categoryId: string, fallbackIndex = 0): string {
+  const fixed = FIXED_CATEGORY_COLORS[categoryId];
+  if (fixed) return fixed;
+
+  let hash = 0;
+  for (let i = 0; i < categoryId.length; i += 1) {
+    hash = (hash * 31 + categoryId.charCodeAt(i)) >>> 0;
+  }
+  const idx = (hash + fallbackIndex) % CATEGORY_PALETTE.length;
+  return CATEGORY_PALETTE[idx] ?? '#0d9488';
+}
 
 export interface DonutSlice {
   id: string;
   name: string;
   amount: Kopecks;
   sharePercent: number;
+  color: string;
 }
 
 /** Адаптер категорий месяца или периода в сегменты кольцевой диаграммы */
@@ -35,10 +76,11 @@ export function categoriesToDonutSlices(
   usePlan = false
 ): DonutSlice[] {
   const raw = categories
-    .map((c) => ({
+    .map((c, idx) => ({
       id: c.categoryId,
       name: c.name.replace(/^\d+\.\s*/, ''),
       amount: usePlan ? c.plan : c.fact,
+      color: getCategoryColor(c.categoryId, idx),
     }))
     .filter((c) => c.amount > 0)
     .sort((a, b) => b.amount - a.amount);
@@ -51,7 +93,7 @@ export function categoriesToDonutSlices(
 }
 
 /* ============================================================================
- * 1. КОЛЬЦЕВАЯ ДИАГРАММА СТРУКТУРЫ
+ * 1. КОЛЬЦЕВАЯ ДИАГРАММА СТРУКТУРЫ (ПОЛНЫЙ СПИСОК БЕЗ СКРОЛЛА)
  * ========================================================================== */
 
 export interface ExpenseDonutChartProps {
@@ -81,7 +123,7 @@ export function ExpenseDonutChart({
       <div
         className={`${
           bare ? '' : 'glass-card rounded-2xl p-5'
-        } flex flex-col justify-center items-center text-center h-full min-h-[200px]`}
+        } flex flex-col justify-center items-center text-center h-full min-h-[180px]`}
       >
         {title && (
           <div className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300">
@@ -117,13 +159,12 @@ export function ExpenseDonutChart({
               className="text-slate-100 dark:text-slate-800"
             />
             <g transform="rotate(-90 90 90)">
-              {slices.map((slice, idx) => {
+              {slices.map((slice) => {
                 const rawLen = (slice.amount / total) * circumference;
                 const dashLen = slices.length > 1 ? Math.max(1, rawLen - 1.5) : rawLen;
                 const dashOffset = -accumulatedLength;
                 accumulatedLength += rawLen;
                 const isActive = hoveredId === slice.id;
-                const color = CHART_PALETTE[idx % CHART_PALETTE.length];
 
                 return (
                   <circle
@@ -132,7 +173,7 @@ export function ExpenseDonutChart({
                     cy="90"
                     r={radius}
                     fill="none"
-                    stroke={color}
+                    stroke={slice.color}
                     strokeWidth={isActive ? 28 : 24}
                     strokeDasharray={`${dashLen} ${circumference}`}
                     strokeDashoffset={dashOffset}
@@ -153,16 +194,15 @@ export function ExpenseDonutChart({
               {formatCompactMoney(activeSlice ? activeSlice.amount : total)}
             </span>
             {activeSlice && (
-              <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+              <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
                 {formatPercent(activeSlice.sharePercent)}
               </span>
             )}
           </div>
         </div>
 
-        <div className="w-full flex-1 space-y-1 max-h-52 overflow-y-auto glass-scroll pr-1">
-          {slices.map((slice, idx) => {
-            const color = CHART_PALETTE[idx % CHART_PALETTE.length];
+        <div className="w-full flex-1 space-y-1">
+          {slices.map((slice) => {
             const isActive = hoveredId === slice.id;
 
             return (
@@ -172,14 +212,14 @@ export function ExpenseDonutChart({
                 onMouseLeave={() => setHoveredId(null)}
                 className={`flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-xs transition cursor-pointer ${
                   isActive
-                    ? 'bg-blue-50 dark:bg-slate-800'
-                    : 'hover:bg-blue-50/50 dark:hover:bg-slate-800/50'
+                    ? 'bg-slate-200/70 dark:bg-slate-800'
+                    : 'hover:bg-slate-100/80 dark:hover:bg-slate-800/50'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: color }}
+                    style={{ backgroundColor: slice.color }}
                   />
                   <span className="truncate font-medium">{slice.name}</span>
                 </div>
@@ -187,7 +227,7 @@ export function ExpenseDonutChart({
                   <span className="text-slate-600 dark:text-slate-300">
                     {formatMoney(slice.amount)}
                   </span>
-                  <span className="font-semibold text-blue-700 dark:text-blue-300 w-10 text-right">
+                  <span className="font-semibold text-slate-800 dark:text-slate-200 w-11 text-right">
                     {formatPercent(slice.sharePercent)}
                   </span>
                 </div>
@@ -201,7 +241,7 @@ export function ExpenseDonutChart({
 }
 
 /* ============================================================================
- * 2. СРАВНЕНИЕ «ПЛАН VS ФАКТ» ПО КАТЕГОРИЯМ
+ * 2. СРАВНЕНИЕ «ПЛАН ПРОТИВ ФАКТА» (СТРОГО СИНИЙ И КРАСНЫЙ ЦВЕТА, БЕЗ СКРОЛЛА)
  * ========================================================================== */
 
 export interface PlanFactBarItem {
@@ -222,13 +262,13 @@ export interface PlanFactBarChartProps {
 
 export function PlanFactBarChart({
   categories,
-  title = 'Исполнение бюджета: План vs Факт',
+  title = 'План против факта',
   isIncome = false,
   bare = false,
 }: PlanFactBarChartProps) {
   const active = categories.filter((c) => c.plan > 0 || c.fact > 0);
   const wrapperCls = bare
-    ? 'flex flex-col h-full space-y-2.5'
+    ? 'flex flex-col h-full space-y-3'
     : 'glass-card rounded-2xl p-4 flex flex-col h-full space-y-3';
 
   if (active.length === 0) {
@@ -236,7 +276,7 @@ export function PlanFactBarChart({
       <div
         className={`${
           bare ? '' : 'glass-card rounded-2xl p-5'
-        } flex flex-col justify-center items-center text-center h-full min-h-[200px]`}
+        } flex flex-col justify-center items-center text-center h-full min-h-[180px]`}
       >
         {title && (
           <div className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300">
@@ -256,27 +296,30 @@ export function PlanFactBarChart({
     <div className={wrapperCls}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         {title && <h3 className="text-xs sm:text-sm font-bold tracking-tight">{title}</h3>}
-        <div className="flex items-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400 ml-auto">
+        <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 ml-auto">
           <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-sm bg-slate-300 dark:bg-slate-600" /> План
+            <span className="w-2.5 h-2.5 rounded-sm bg-slate-300 dark:bg-slate-600" /> План
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-sm bg-blue-600" /> В норме
+            <span className="w-2.5 h-2.5 rounded-sm bg-blue-600" />{' '}
+            {isIncome ? 'Выполнен' : 'В плане'}
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-sm bg-rose-500" />{' '}
+            <span className="w-2.5 h-2.5 rounded-sm bg-red-500" />{' '}
             {isIncome ? 'Ниже плана' : 'Перерасход'}
           </span>
         </div>
       </div>
 
-      <div className="space-y-2.5 max-h-56 overflow-y-auto glass-scroll pr-1 flex-1">
+      <div className="space-y-2.5">
         {active.map((cat) => {
           const cleanName = cat.name.replace(/^\d+\.\s*/, '');
           const planWidth = Math.max(0, (cat.plan / maxAmount) * 100);
           const factWidth = Math.max(0, (cat.fact / maxAmount) * 100);
-          const isAlert = isIncome ? cat.fact < cat.plan : cat.plan > 0 && cat.fact > cat.plan;
-          const factColor = isAlert ? '#f43f5e' : '#2563eb';
+          const isAlert = isIncome
+            ? cat.plan > 0 && cat.fact < cat.plan
+            : cat.plan > 0 && cat.fact > cat.plan;
+          const factColor = isAlert ? '#ef4444' : '#2563eb';
 
           return (
             <div key={cat.categoryId} className="space-y-1">
@@ -289,10 +332,10 @@ export function PlanFactBarChart({
                   </strong>
                   {cat.diffPercent !== null && cat.diff !== 0 && (
                     <span
-                      className={`ml-1 font-semibold ${
+                      className={`ml-1.5 font-semibold ${
                         isAlert
-                          ? 'text-rose-600 dark:text-rose-400'
-                          : 'text-emerald-600 dark:text-emerald-400'
+                          ? 'text-red-600 dark:text-red-400'
+                          : 'text-blue-600 dark:text-blue-400'
                       }`}
                     >
                       ({formatPercent(cat.diffPercent, { signed: true })})
@@ -378,7 +421,7 @@ export function Rule503020Chart({
               y="4"
               width={(breakdown.needsBarWidth / 100) * 500}
               height="14"
-              fill="#2563eb"
+              fill="#0d9488"
             />
           )}
           {breakdown.wantsBarWidth > 0 && (
@@ -396,7 +439,7 @@ export function Rule503020Chart({
               y="4"
               width={(breakdown.savingsBarWidth / 100) * 500}
               height="14"
-              fill="#10b981"
+              fill="#8b5cf6"
             />
           )}
           <line
@@ -424,7 +467,7 @@ export function Rule503020Chart({
         <div className="p-2 rounded-xl glass-inset">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
             <span className="truncate">Нужды ≤50%</span>
-            <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: '#0d9488' }} />
           </div>
           <div className="text-xs sm:text-sm font-bold mt-0.5">
             {formatPercent(breakdown.needsPercent)}
@@ -437,7 +480,7 @@ export function Rule503020Chart({
         <div className="p-2 rounded-xl glass-inset">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
             <span className="truncate">Желания ≤30%</span>
-            <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: '#f59e0b' }} />
           </div>
           <div className="text-xs sm:text-sm font-bold mt-0.5">
             {formatPercent(breakdown.wantsPercent)}
@@ -450,11 +493,11 @@ export function Rule503020Chart({
         <div className="p-2 rounded-xl glass-inset">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
             <span className="truncate">Копилка ≥20%</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: '#8b5cf6' }} />
           </div>
           <div
             className={`text-xs sm:text-sm font-bold mt-0.5 ${
-              breakdown.savingsAmount < 0 ? 'text-rose-600 dark:text-rose-400' : ''
+              breakdown.savingsAmount < 0 ? 'text-red-600 dark:text-red-400' : ''
             }`}
           >
             {formatPercent(breakdown.savingsPercent)}
@@ -518,7 +561,7 @@ export function TimelineCashflowChart({
                 +{formatMoney(activePoint.hasFactData ? activePoint.incomeFact : activePoint.incomePlan)}
               </span>{' '}
               /{' '}
-              <span className="text-rose-600 dark:text-rose-400 font-semibold">
+              <span className="text-red-600 dark:text-red-400 font-semibold">
                 −{formatMoney(activePoint.hasFactData ? activePoint.expenseFact : activePoint.expensePlan)}
               </span>{' '}
               ({' '}
@@ -535,7 +578,7 @@ export function TimelineCashflowChart({
             <span className="w-2.5 h-2.5 rounded-sm bg-blue-600" /> Доходы
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-rose-500" /> Расходы
+            <span className="w-2.5 h-2.5 rounded-sm bg-red-500" /> Расходы
           </span>
         </div>
       </div>
@@ -606,7 +649,7 @@ export function TimelineCashflowChart({
                 width={barW}
                 height={expH}
                 rx="2.5"
-                fill="#f43f5e"
+                fill="#ef4444"
                 fillOpacity={isPlanOnly ? 0.38 : 0.9}
               />
 
@@ -755,7 +798,7 @@ export function ReserveGrowthChart({
             y1={zeroY}
             x2={width - padRight}
             y2={zeroY}
-            stroke="#f43f5e"
+            stroke="#ef4444"
             strokeWidth="1"
             strokeDasharray="4 2"
           />
@@ -787,7 +830,7 @@ export function ReserveGrowthChart({
                 cx={cx}
                 cy={cy}
                 r={isHovered ? 5.5 : 3.5}
-                fill={pt.value >= 0 ? '#2563eb' : '#f43f5e'}
+                fill={pt.value >= 0 ? '#2563eb' : '#ef4444'}
                 stroke="#ffffff"
                 strokeWidth="1.5"
               />

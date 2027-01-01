@@ -105,12 +105,13 @@ export function FamilyOverviewBanner({
 }
 
 /* ============================================================================
- * 2. КАРТОЧКА ПАСПОРТА И ЛЕГЕНДЫ СЕМЬИ (ДЛЯ ПРАВОЙ КОЛОНКИ ВКЛАДКИ «БЮДЖЕТ»)
+ * 2. КАРТОЧКА ПАСПОРТА И ЛЕГЕНДЫ СЕМЬИ (ВСТРАИВАЕТСЯ В ВЕРХНИЙ БЛОК «БЮДЖЕТ»)
  * ========================================================================== */
 
 export interface FamilyPassportCardProps {
   family: SeminarFamilyMeta;
   monthKey: MonthKey;
+  embedded?: boolean;
   onChangeFamily: (next: SeminarFamilyMeta) => void;
   onChangeMonthKey: (next: MonthKey) => void;
   onSelectPreset: (presetId: SeminarPresetId) => void;
@@ -119,12 +120,13 @@ export interface FamilyPassportCardProps {
 export function FamilyPassportCard({
   family,
   monthKey,
+  embedded = false,
   onChangeFamily,
   onChangeMonthKey,
   onSelectPreset,
 }: FamilyPassportCardProps) {
   return (
-    <section className="glass-card rounded-2xl p-4 space-y-3">
+    <div className={embedded ? 'space-y-3' : 'glass-card rounded-2xl p-4 space-y-3'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
@@ -133,7 +135,7 @@ export function FamilyPassportCard({
           <div>
             <h2 className="text-sm font-bold tracking-tight">Паспорт и легенда семьи</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Исходные данные подгруппы для расчёта и PDF-отчёта
+              Исходные данные учебной семьи для расчёта и PDF-отчёта
             </p>
           </div>
         </div>
@@ -157,35 +159,35 @@ export function FamilyPassportCard({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div className="sm:col-span-2">
-          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+        <div className="sm:col-span-5">
+          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
             Название семьи / подгруппы
           </label>
           <input
             type="text"
             value={family.familyName}
             onChange={(e) => onChangeFamily({ ...family, familyName: e.target.value })}
-            placeholder="Например: Семья Соколовых"
-            className="w-full py-1.5 px-2.5 text-xs sm:text-sm rounded-lg border bg-white/90 dark:bg-slate-900/85 border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500"
+            placeholder="Семья Соколовых"
+            className="w-full py-1 px-2.5 text-xs sm:text-[13px] rounded-lg border bg-white/90 dark:bg-slate-900/85 border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500"
           />
         </div>
 
-        <div>
-          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-            Город / регион
+        <div className="sm:col-span-3">
+          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+            Город
           </label>
           <input
             type="text"
             value={family.city}
             onChange={(e) => onChangeFamily({ ...family, city: e.target.value })}
             placeholder="Москва"
-            className="w-full py-1.5 px-2.5 text-xs sm:text-sm rounded-lg border bg-white/90 dark:bg-slate-900/85 border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500"
+            className="w-full py-1 px-2.5 text-xs sm:text-[13px] rounded-lg border bg-white/90 dark:bg-slate-900/85 border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500"
           />
         </div>
 
-        <div>
-          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+        <div className="sm:col-span-4">
+          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
             Расчётный месяц
           </label>
           <input
@@ -194,49 +196,47 @@ export function FamilyPassportCard({
             onChange={(e) => {
               if (e.target.value) onChangeMonthKey(e.target.value);
             }}
-            className="w-full py-1.5 px-2.5 text-xs sm:text-sm tabular-nums rounded-lg border bg-white/90 dark:bg-slate-900/85 border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500"
+            className="w-full py-1 px-2 text-xs sm:text-[13px] tabular-nums rounded-lg border bg-white/90 dark:bg-slate-900/85 border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500"
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              Состав (чел.)
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={25}
-              value={family.membersCount}
-              onChange={(e) => {
-                const next = Math.max(1, Math.min(25, Number(e.target.value) || 1));
-                onChangeFamily({ ...family, membersCount: next });
-              }}
-              className="w-full py-1.5 px-2 text-xs sm:text-sm text-center tabular-nums rounded-lg border bg-white/90 dark:bg-slate-900/85 border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              С доходом
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={25}
-              value={family.earnersCount}
-              onChange={(e) => {
-                const next = Math.max(0, Math.min(25, Number(e.target.value) || 0));
-                onChangeFamily({ ...family, earnersCount: next });
-              }}
-              className="w-full py-1.5 px-2 text-xs sm:text-sm text-center tabular-nums rounded-lg border bg-white/90 dark:bg-slate-900/85 border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500"
-            />
-          </div>
+        <div className="sm:col-span-3">
+          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+            Состав (чел.)
+          </label>
+          <input
+            type="number"
+            min={1}
+            max={25}
+            value={family.membersCount}
+            onChange={(e) => {
+              const next = Math.max(1, Math.min(25, Number(e.target.value) || 1));
+              onChangeFamily({ ...family, membersCount: next });
+            }}
+            className="w-full py-1 px-2 text-xs sm:text-[13px] text-center tabular-nums rounded-lg border bg-white/90 dark:bg-slate-900/85 border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500"
+          />
         </div>
 
-        <div>
-          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-            Подушка (резерв)
+        <div className="sm:col-span-3">
+          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+            С доходом
+          </label>
+          <input
+            type="number"
+            min={0}
+            max={25}
+            value={family.earnersCount}
+            onChange={(e) => {
+              const next = Math.max(0, Math.min(25, Number(e.target.value) || 0));
+              onChangeFamily({ ...family, earnersCount: next });
+            }}
+            className="w-full py-1 px-2 text-xs sm:text-[13px] text-center tabular-nums rounded-lg border bg-white/90 dark:bg-slate-900/85 border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500"
+          />
+        </div>
+
+        <div className="sm:col-span-6">
+          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+            Стартовая подушка (резерв до начала месяца)
           </label>
           <MoneyInput
             compact
@@ -250,18 +250,18 @@ export function FamilyPassportCard({
       </div>
 
       <div>
-        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
           Описание семьи (профессии, жильё, авто, налоги, кредиты, цели)
         </label>
         <textarea
-          rows={3}
+          rows={2}
           value={family.description}
           onChange={(e) => onChangeFamily({ ...family, description: e.target.value })}
           placeholder="Опишите легенду вашей семьи для защиты работы на семинаре..."
-          className="w-full rounded-xl p-2.5 text-xs bg-white/90 dark:bg-slate-900/85 border border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500 resize-y leading-relaxed"
+          className="w-full rounded-xl p-2 text-xs bg-white/90 dark:bg-slate-900/85 border border-slate-200/90 dark:border-slate-700/80 focus:outline-none focus:border-blue-500 resize-y leading-relaxed"
         />
       </div>
-    </section>
+    </div>
   );
 }
 

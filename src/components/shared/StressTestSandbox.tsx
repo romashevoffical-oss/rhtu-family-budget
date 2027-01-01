@@ -67,9 +67,9 @@ export function StressTestSandbox({
   const handleReset = () => {
     setCutWantsPercent(0);
     onChange({
-      inflationPercent: 10,
+      inflationPercent: 0,
       loseAdditionalIncome: false,
-      unexpectedExpense: rub(20_000),
+      unexpectedExpense: 0,
     });
   };
 

@@ -257,9 +257,9 @@ export function createEmptySeminarState(): SeminarState {
     },
     budget: instantiateMonthFromTemplate(getCurrentMonthKey(), template),
     stressTest: {
-      inflationPercent: 10,
+      inflationPercent: 0,
       loseAdditionalIncome: false,
-      unexpectedExpense: rub(20000),
+      unexpectedExpense: 0,
     },
   };
 }
